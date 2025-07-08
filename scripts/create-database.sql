@@ -23,14 +23,14 @@ CREATE TABLE IF NOT EXISTS organizations (
 -- Fighters table
 CREATE TABLE IF NOT EXISTS fighters (
     id SERIAL PRIMARY KEY,
-    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE, -- Made optional for now
     name VARCHAR(100) NOT NULL,
     nickname VARCHAR(100),
     height VARCHAR(20),
     weight VARCHAR(20),
     hometown VARCHAR(100),
     finisher VARCHAR(100),
-    biography TEXT,
+    biography TEXT, -- This stores the slogans separated by ' | '
     fighting_style VARCHAR(50),
     entrance VARCHAR(200),
     

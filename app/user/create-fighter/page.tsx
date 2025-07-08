@@ -1,38 +1,21 @@
 "use client"
 
-import type React from "react"
-
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { Slider } from "@/components/ui/slider"
 import { Badge } from "@/components/ui/badge"
 import Link from "next/link"
-import { ArrowLeft, User, Save } from "lucide-react"
+import { ArrowLeft, User, Save, Plus, X } from "lucide-react"
 
 export default function CreateFighterPage() {
   const [formData, setFormData] = useState({
     name: "",
     nickname: "",
-    height: "",
-    weight: "",
-    hometown: "",
-    finisher: "",
-    biography: "",
-    fightingStyle: "",
-    entrance: "",
-    // Stats (out of 100)
-    strength: [75],
-    speed: [70],
-    technique: [80],
-    charisma: [65],
-    endurance: [70],
+    slogans: [""]
   })
-
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
 
@@ -40,27 +23,103 @@ export default function CreateFighterPage() {
     e.preventDefault()
     setLoading(true)
 
-    // Simulate fighter creation
-    setTimeout(() => {
+    try {
+      // Filter out empty slogans and join them
+      const filteredSlogans = formData.slogans.filter(s => s.trim())
+      const slogansText = filteredSlogans.join(' | ')
+      
+      // Create fighter in database
+      const { supabase } = await import('@/lib/supabase')
+      const { data, error } = await supabase
+        .from('fighters')
+        .insert([
+          {
+            // Temporarily remove user_id requirement
+            name: formData.name.trim(),
+            nickname: formData.nickname.trim() || null,
+            biography: slogansText || null,
+            status: 'pending',
+            // Default stats
+            strength: 50,
+            speed: 50,
+            technique: 50,
+            charisma: 50,
+            endurance: 50,
+            wins: 0,
+            losses: 0
+          }
+        ])
+        .select()
+
+      if (error) {
+        console.error('Error creating fighter:', error)
+        alert(`Failed to create fighter: ${error.message}`)
+        setLoading(false)
+        return
+      }
+
+      console.log('Fighter created successfully:', data)
       setSuccess(true)
+    } catch (error) {
+      console.error('Error:', error)
+      alert(`Failed to create fighter: ${error}`)
+    } finally {
       setLoading(false)
-    }, 2000)
+    }
   }
 
-  const totalStats =
-    formData.strength[0] + formData.speed[0] + formData.technique[0] + formData.charisma[0] + formData.endurance[0]
+  const addSlogan = () => {
+    if (formData.slogans.length < 5) {
+      setFormData({
+        ...formData,
+        slogans: [...formData.slogans, ""]
+      })
+    }
+  }
+
+  const removeSlogan = (index: number) => {
+    if (formData.slogans.length > 1) {
+      const newSlogans = formData.slogans.filter((_, i) => i !== index)
+      setFormData({
+        ...formData,
+        slogans: newSlogans
+      })
+    }
+  }
+
+  const updateSlogan = (index: number, value: string) => {
+    const newSlogans = [...formData.slogans]
+    newSlogans[index] = value
+    setFormData({
+      ...formData,
+      slogans: newSlogans
+    })
+  }
 
   if (success) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-red-900 via-black to-blue-900 flex items-center justify-center p-4">
-        <Card className="bg-black/50 border-green-800/30 backdrop-blur-sm max-w-md w-full">
+        <Card className="bg-black/50 border-green-800/30 backdrop-blur-sm max-w-lg w-full">
           <CardHeader className="text-center">
             <CardTitle className="text-2xl font-bold text-green-400">Fighter Created!</CardTitle>
             <CardDescription className="text-gray-400">Your fighter has been submitted for approval</CardDescription>
           </CardHeader>
           <CardContent className="text-center space-y-4">
+            <div className="bg-gray-900/50 p-4 rounded-lg">
+              <h3 className="text-xl font-bold text-white">{formData.name}</h3>
+              {formData.nickname && (
+                <p className="text-lg text-yellow-400">"{formData.nickname}"</p>
+              )}
+              {formData.slogans.filter(s => s.trim()).length > 0 && (
+                <div className="mt-3 space-y-1">
+                  {formData.slogans.filter(s => s.trim()).map((slogan, index) => (
+                    <p key={index} className="text-sm text-gray-300 italic">"{slogan}"</p>
+                  ))}
+                </div>
+              )}
+            </div>
             <p className="text-white">
-              <strong>{formData.name}</strong> has been created and is pending admin approval.
+              Your fighter is pending admin approval and will appear in the league soon!
             </p>
             <div className="space-y-2">
               <Link href="/user/dashboard">
@@ -69,6 +128,10 @@ export default function CreateFighterPage() {
               <Button
                 variant="outline"
                 className="w-full border-white text-white hover:bg-white hover:text-black bg-transparent"
+                onClick={() => {
+                  setSuccess(false)
+                  setFormData({ name: "", nickname: "", slogans: [""] })
+                }}
               >
                 Create Another Fighter
               </Button>
@@ -81,7 +144,7 @@ export default function CreateFighterPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-red-900 via-black to-blue-900 p-4">
-      <div className="container mx-auto max-w-4xl">
+      <div className="container mx-auto max-w-2xl">
         <div className="mb-6">
           <Link href="/user/dashboard" className="inline-flex items-center text-white hover:text-red-400 transition-colors">
             <ArrowLeft className="mr-2 h-4 w-4" />
@@ -90,254 +153,138 @@ export default function CreateFighterPage() {
         </div>
 
         <Card className="bg-black/50 border-red-800/30 backdrop-blur-sm">
-          <CardHeader>
-            <CardTitle className="text-2xl font-bold text-white flex items-center">
-              <User className="mr-2 h-6 w-6" />
+          <CardHeader className="text-center">
+            <CardTitle className="text-3xl font-bold text-white flex items-center justify-center">
+              <User className="mr-3 h-8 w-8" />
               Create Your Fighter
             </CardTitle>
-            <CardDescription className="text-gray-400">
-              Design your custom WWE 2K fighter for the Onionverse Fighting Championship
+            <CardDescription className="text-gray-400 text-lg">
+              Enter your fighter's details to join the Onionverse Fighting Championship
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-6">
-              {/* Basic Information */}
-              <div className="space-y-4">
-                <h3 className="text-lg font-semibold text-white border-b border-red-800/30 pb-2">
-                  Basic Information
-                </h3>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="name" className="text-white">Fighter Name *</Label>
-                    <Input
-                      id="name"
-                      value={formData.name}
-                      onChange={(e) => setFormData({...formData, name: e.target.value})}
-                      className="bg-gray-900/50 border-gray-700 text-white"
-                      placeholder="Enter fighter name"
-                      required
-                    />
-                  </div>
-                  
-                  <div className="space-y-2">
-                    <Label htmlFor="nickname" className="text-white">Nickname</Label>
-                    <Input
-                      id="nickname"
-                      value={formData.nickname}
-                      onChange={(e) => setFormData({...formData, nickname: e.target.value})}
-                      className="bg-gray-900/50 border-gray-700 text-white"
-                      placeholder="The Rock, Stone Cold, etc."
-                    />
-                  </div>
-                </div>
-                
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="height" className="text-white">Height</Label>
-                    <Input
-                      id="height"
-                      value={formData.height}
-                      onChange={(e) => setFormData({...formData, height: e.target.value})}
-                      className="bg-gray-900/50 border-gray-700 text-white"
-                      placeholder="6'2\"" // Fixed unterminated string literal
-                    />
-                  </div>
-                  
-                  <div className="space-y-2">
-                    <Label htmlFor="weight" className="text-white">Weight</Label>
-                    <Input
-                      id="weight"
-                      value={formData.weight}
-                      onChange={(e) => setFormData({...formData, weight: e.target.value})}
-                      className="bg-gray-900/50 border-gray-700 text-white"
-                      placeholder="250 lbs"
-                    />
-                  </div>
-                  
-                  <div className="space-y-2">
-                    <Label htmlFor="hometown" className="text-white">Hometown</Label>
-                    <Input
-                      id="hometown"
-                      value={formData.hometown}
-                      onChange={(e) => setFormData({...formData, hometown: e.target.value})}
-                      className="bg-gray-900/50 border-gray-700 text-white"
-                      placeholder="Chicago, IL"
-                    />
-                  </div>
-                </div>
+            <form onSubmit={handleSubmit} className="space-y-8">
+              {/* Fighter Name */}
+              <div className="space-y-3">
+                <Label htmlFor="name" className="text-white text-xl font-semibold">Fighter Name *</Label>
+                <Input
+                  id="name"
+                  value={formData.name}
+                  onChange={(e) => setFormData({...formData, name: e.target.value})}
+                  className="bg-gray-900/50 border-gray-700 text-white text-lg h-14 text-center font-bold"
+                  placeholder="Enter your fighter's name"
+                  required
+                />
+                <p className="text-sm text-gray-500 text-center">This will be your fighter's ring name</p>
               </div>
 
-              {/* Fighting Details */}
-              <div className="space-y-4">
-                <h3 className="text-lg font-semibold text-white border-b border-red-800/30 pb-2">
-                  Fighting Details
-                </h3>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="fightingStyle" className="text-white">Fighting Style</Label>
-                    <Select onValueChange={(value) => setFormData({...formData, fightingStyle: value})}>
-                      <SelectTrigger className="bg-gray-900/50 border-gray-700 text-white">
-                        <SelectValue placeholder="Select fighting style" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="powerhouse">Powerhouse</SelectItem>
-                        <SelectItem value="technical">Technical</SelectItem>
-                        <SelectItem value="high-flyer">High-Flyer</SelectItem>
-                        <SelectItem value="brawler">Brawler</SelectItem>
-                        <SelectItem value="submission">Submission Specialist</SelectItem>
-                        <SelectItem value="all-rounder">All-Rounder</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  
-                  <div className="space-y-2">
-                    <Label htmlFor="finisher" className="text-white">Finishing Move</Label>
-                    <Input
-                      id="finisher"
-                      value={formData.finisher}
-                      onChange={(e) => setFormData({...formData, finisher: e.target.value})}
-                      className="bg-gray-900/50 border-gray-700 text-white"
-                      placeholder="Rock Bottom, Stone Cold Stunner, etc."
-                    />
-                  </div>
-                </div>
-                
-                <div className="space-y-2">
-                  <Label htmlFor="entrance" className="text-white">Entrance Theme/Style</Label>
-                  <Input
-                    id="entrance"
-                    value={formData.entrance}
-                    onChange={(e) => setFormData({...formData, entrance: e.target.value})}
-                    className="bg-gray-900/50 border-gray-700 text-white"
-                    placeholder="Describe entrance music or style"
-                  />
-                </div>
+              {/* Fighter Nickname */}
+              <div className="space-y-3">
+                <Label htmlFor="nickname" className="text-white text-xl font-semibold">Nickname</Label>
+                <Input
+                  id="nickname"
+                  value={formData.nickname}
+                  onChange={(e) => setFormData({...formData, nickname: e.target.value})}
+                  className="bg-gray-900/50 border-gray-700 text-white text-lg h-14 text-center"
+                  placeholder="The Rock, Stone Cold, The Undertaker, etc."
+                />
+                <p className="text-sm text-gray-500 text-center">Optional - gives your fighter personality</p>
               </div>
 
-              {/* Fighter Stats */}
+              {/* Fighter Slogans */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-lg font-semibold text-white border-b border-red-800/30 pb-2">
-                    Fighter Attributes
-                  </h3>
+                  <Label className="text-white text-xl font-semibold">Fighter Slogans</Label>
                   <Badge variant="outline" className="border-yellow-500 text-yellow-400">
-                    Total: {totalStats}/500
+                    {formData.slogans.filter(s => s.trim()).length}/5 slogans
                   </Badge>
                 </div>
                 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="space-y-4">
-                    <div className="space-y-2">
-                      <div className="flex justify-between">
-                        <Label className="text-white">Strength</Label>
-                        <span className="text-red-400 font-bold">{formData.strength[0]}</span>
-                      </div>
-                      <Slider
-                        value={formData.strength}
-                        onValueChange={(value) => setFormData({...formData, strength: value})}
-                        max={100}
-                        step={1}
-                        className="[&_[role=slider]]:bg-red-500"
+                <div className="space-y-3">
+                  {formData.slogans.map((slogan, index) => (
+                    <div key={index} className="flex gap-2">
+                      <Input
+                        value={slogan}
+                        onChange={(e) => updateSlogan(index, e.target.value)}
+                        className="bg-gray-900/50 border-gray-700 text-white"
+                        placeholder={`Slogan ${index + 1} - "Can you smell what The Rock is cooking?"`}
                       />
+                      {formData.slogans.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="border-red-500 text-red-500 hover:bg-red-500 hover:text-white"
+                          onClick={() => removeSlogan(index)}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      )}
                     </div>
-                    
-                    <div className="space-y-2">
-                      <div className="flex justify-between">
-                        <Label className="text-white">Speed</Label>
-                        <span className="text-blue-400 font-bold">{formData.speed[0]}</span>
-                      </div>
-                      <Slider
-                        value={formData.speed}
-                        onValueChange={(value) => setFormData({...formData, speed: value})}
-                        max={100}
-                        step={1}
-                        className="[&_[role=slider]]:bg-blue-500"
-                      />
-                    </div>
-                    
-                    <div className="space-y-2">
-                      <div className="flex justify-between">
-                        <Label className="text-white">Technique</Label>
-                        <span className="text-green-400 font-bold">{formData.technique[0]}</span>
-                      </div>
-                      <Slider
-                        value={formData.technique}
-                        onValueChange={(value) => setFormData({...formData, technique: value})}
-                        max={100}
-                        step={1}
-                        className="[&_[role=slider]]:bg-green-500"
-                      />
-                    </div>
-                  </div>
-                  
-                  <div className="space-y-4">
-                    <div className="space-y-2">
-                      <div className="flex justify-between">
-                        <Label className="text-white">Charisma</Label>
-                        <span className="text-purple-400 font-bold">{formData.charisma[0]}</span>
-                      </div>
-                      <Slider
-                        value={formData.charisma}
-                        onValueChange={(value) => setFormData({...formData, charisma: value})}
-                        max={100}
-                        step={1}
-                        className="[&_[role=slider]]:bg-purple-500"
-                      />
-                    </div>
-                    
-                    <div className="space-y-2">
-                      <div className="flex justify-between">
-                        <Label className="text-white">Endurance</Label>
-                        <span className="text-yellow-400 font-bold">{formData.endurance[0]}</span>
-                      </div>
-                      <Slider
-                        value={formData.endurance}
-                        onValueChange={(value) => setFormData({...formData, endurance: value})}
-                        max={100}
-                        step={1}
-                        className="[&_[role=slider]]:bg-yellow-500"
-                      />
-                    </div>
-                  </div>
+                  ))}
                 </div>
-              </div>
-
-              {/* Biography */}
-              <div className="space-y-4">
-                <h3 className="text-lg font-semibold text-white border-b border-red-800/30 pb-2">
-                  Fighter Biography
-                </h3>
                 
-                <div className="space-y-2">
-                  <Label htmlFor="biography" className="text-white">Background Story</Label>
-                  <Textarea
-                    id="biography"
-                    value={formData.biography}
-                    onChange={(e) => setFormData({...formData, biography: e.target.value})}
-                    className="bg-gray-900/50 border-gray-700 text-white min-h-[100px]"
-                    placeholder="Tell the story of your fighter's background, motivations, and journey to the ring..."
-                  />
+                {formData.slogans.length < 5 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full border-yellow-500 text-yellow-400 hover:bg-yellow-500 hover:text-black"
+                    onClick={addSlogan}
+                  >
+                    <Plus className="mr-2 h-4 w-4" />
+                    Add Another Slogan
+                  </Button>
+                )}
+                
+                <p className="text-sm text-gray-500 text-center">
+                  Catchphrases and signature sayings that define your fighter
+                </p>
+              </div>
+
+              {/* Fighter Preview */}
+              <div className="bg-gradient-to-r from-red-900/20 to-blue-900/20 p-6 rounded-lg border border-yellow-500/30">
+                <h3 className="text-white font-bold text-lg mb-4 text-center">Fighter Preview</h3>
+                <div className="text-center space-y-2">
+                  <h4 className="text-2xl font-bold text-yellow-400">
+                    {formData.name || "Your Fighter Name"}
+                  </h4>
+                  {formData.nickname && (
+                    <p className="text-lg text-gray-300">"{formData.nickname}"</p>
+                  )}
+                  {formData.slogans.filter(s => s.trim()).length > 0 && (
+                    <div className="mt-3 space-y-1">
+                      <p className="text-sm text-gray-400 font-semibold">Signature Slogans:</p>
+                      {formData.slogans.filter(s => s.trim()).map((slogan, index) => (
+                        <p key={index} className="text-sm text-gray-300 italic">"{slogan}"</p>
+                      ))}
+                    </div>
+                  )}
+                  <div className="mt-4 pt-4 border-t border-gray-600">
+                    <Badge className="bg-yellow-600 text-black">
+                      Status: Pending Approval
+                    </Badge>
+                  </div>
                 </div>
               </div>
 
-              <div className="pt-6 border-t border-red-800/30">
-                <Button 
-                  type="submit" 
-                  className="w-full bg-red-600 hover:bg-red-700 text-white"
-                  disabled={loading || !formData.name}
-                >
-                  {loading ? (
-                    "Creating Fighter..."
-                  ) : (
-                    <>
-                      <Save className="mr-2 h-4 w-4" />
-                      Create Fighter
-                    </>
-                  )}
-                </Button>
-              </div>
+              {/* Submit Button */}
+              <Button 
+                type="submit" 
+                className="w-full bg-red-600 hover:bg-red-700 text-white h-14 text-xl font-bold"
+                disabled={loading || !formData.name}
+              >
+                {loading ? (
+                  <div className="flex items-center">
+                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
+                    Creating Fighter...
+                  </div>
+                ) : (
+                  <>
+                    <Save className="mr-2 h-6 w-6" />
+                    Create Fighter
+                  </>
+                )}
+              </Button>
             </form>
           </CardContent>
         </Card>

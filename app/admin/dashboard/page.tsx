@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -13,24 +13,8 @@ import { Users, Trophy, Calendar, Check, X, Edit, Plus, LogOut, Shield, Trending
 import Link from "next/link"
 
 export default function AdminDashboard() {
-  const [pendingFighters] = useState([
-    {
-      id: 1,
-      name: "Steel Crusher",
-      username: "FighterPro2025",
-      fightingStyle: "Powerhouse",
-      stats: { strength: 85, speed: 60, technique: 70, charisma: 65, endurance: 75 },
-      submittedDate: "2024-12-15",
-    },
-    {
-      id: 2,
-      name: "Lightning Strike",
-      username: "SpeedDemon",
-      fightingStyle: "High-Flyer",
-      stats: { strength: 60, speed: 95, technique: 80, charisma: 70, endurance: 65 },
-      submittedDate: "2024-12-14",
-    },
-  ])
+  const [pendingFighters, setPendingFighters] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
 
   const [activeFighters] = useState([
     {
@@ -92,14 +76,83 @@ export default function AdminDashboard() {
   const [editingFighter, setEditingFighter] = useState<any>(null)
   const [newRecord, setNewRecord] = useState({ wins: 0, losses: 0 })
 
-  const handleApproveFighter = (fighterId: number) => {
-    console.log(`Approving fighter ${fighterId}`)
-    // Implementation would update database
+  // Fetch pending fighters from database
+  useEffect(() => {
+    fetchPendingFighters()
+  }, [])
+
+  const fetchPendingFighters = async () => {
+    try {
+      const { supabase } = await import('@/lib/supabase')
+      const { data, error } = await supabase
+        .from('fighters')
+        .select(`
+          *,
+          users:user_id (username, email)
+        `)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false })
+
+      if (error) {
+        console.error('Error fetching pending fighters:', error)
+        return
+      }
+
+      setPendingFighters(data || [])
+    } catch (error) {
+      console.error('Error:', error)
+    } finally {
+      setLoading(false)
+    }
   }
 
-  const handleRejectFighter = (fighterId: number) => {
-    console.log(`Rejecting fighter ${fighterId}`)
-    // Implementation would update database
+  const handleApproveFighter = async (fighterId: number) => {
+    try {
+      const { supabase } = await import('@/lib/supabase')
+      const { error } = await supabase
+        .from('fighters')
+        .update({ status: 'active' })
+        .eq('id', fighterId)
+
+      if (error) {
+        console.error('Error approving fighter:', error)
+        alert('Failed to approve fighter')
+        return
+      }
+
+      // Remove from pending list
+      setPendingFighters(prev => prev.filter(f => f.id !== fighterId))
+      alert('Fighter approved successfully!')
+    } catch (error) {
+      console.error('Error:', error)
+      alert('Failed to approve fighter')
+    }
+  }
+
+  const handleRejectFighter = async (fighterId: number) => {
+    const confirmed = confirm('Are you sure you want to reject this fighter? This action cannot be undone.')
+    if (!confirmed) return
+
+    try {
+      const { supabase } = await import('@/lib/supabase')
+      const { error } = await supabase
+        .from('fighters')
+        .delete()
+        .eq('id', fighterId)
+
+      if (error) {
+        console.error('Error rejecting fighter:', error)
+        alert('Failed to reject fighter')
+        return
+      }
+
+      // Remove from pending list
+      setPendingFighters(prev => prev.filter(f => f.id !== fighterId))
+      alert('Fighter rejected and removed.')
+    } catch (error) {
+      console.error('Error:', error)
+      alert('Failed to reject fighter')
+    }
   }
 
   const handleUpdateRecord = (fighter: any) => {
@@ -226,50 +279,82 @@ export default function AdminDashboard() {
             </div>
 
             <div className="space-y-4">
-              {pendingFighters.map((fighter) => (
-                <Card key={fighter.id} className="bg-black/50 border-yellow-800/30">
-                  <CardContent className="p-6">
-                    <div className="flex items-center justify-between">
-                      <div className="space-y-2">
-                        <h3 className="text-xl font-bold text-white">{fighter.name}</h3>
-                        <div className="flex items-center space-x-4 text-sm text-gray-400">
-                          <span>User: {fighter.username}</span>
-                          <Badge variant="outline" className="border-blue-500 text-blue-400">
-                            {fighter.fightingStyle}
-                          </Badge>
-                          <span>Submitted: {fighter.submittedDate}</span>
-                        </div>
-                        <div className="flex items-center space-x-4 text-sm">
-                          <span className="text-red-400">STR: {fighter.stats.strength}</span>
-                          <span className="text-blue-400">SPD: {fighter.stats.speed}</span>
-                          <span className="text-green-400">TEC: {fighter.stats.technique}</span>
-                          <span className="text-purple-400">CHA: {fighter.stats.charisma}</span>
-                          <span className="text-yellow-400">END: {fighter.stats.endurance}</span>
-                        </div>
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        <Button
-                          size="sm"
-                          className="bg-green-600 hover:bg-green-700"
-                          onClick={() => handleApproveFighter(fighter.id)}
-                        >
-                          <Check className="mr-1 h-4 w-4" />
-                          Approve
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="border-red-500 text-red-400 hover:bg-red-500 hover:text-white bg-transparent"
-                          onClick={() => handleRejectFighter(fighter.id)}
-                        >
-                          <X className="mr-1 h-4 w-4" />
-                          Reject
-                        </Button>
-                      </div>
-                    </div>
+              {loading ? (
+                <Card className="bg-black/50 border-gray-800/30">
+                  <CardContent className="p-6 text-center">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-red-500 mx-auto mb-2"></div>
+                    <p className="text-gray-400">Loading pending fighters...</p>
                   </CardContent>
                 </Card>
-              ))}
+              ) : pendingFighters.length === 0 ? (
+                <Card className="bg-black/50 border-gray-800/30">
+                  <CardContent className="p-6 text-center">
+                    <p className="text-gray-400">No pending fighters at the moment.</p>
+                  </CardContent>
+                </Card>
+              ) : (
+                pendingFighters.map((fighter) => (
+                  <Card key={fighter.id} className="bg-black/50 border-yellow-800/30">
+                    <CardContent className="p-6">
+                      <div className="flex items-start justify-between">
+                        <div className="space-y-3 flex-1">
+                          <div>
+                            <h3 className="text-xl font-bold text-white">{fighter.name}</h3>
+                            {fighter.nickname && (
+                              <p className="text-lg text-yellow-400">"{fighter.nickname}"</p>
+                            )}
+                          </div>
+                          
+                          <div className="flex items-center space-x-4 text-sm text-gray-400">
+                            <span>User: {fighter.users?.username || 'Unknown'}</span>
+                            <Badge variant="outline" className="border-blue-500 text-blue-400">
+                              Pending Approval
+                            </Badge>
+                            <span>Submitted: {new Date(fighter.created_at).toLocaleDateString()}</span>
+                          </div>
+                          
+                          {fighter.biography && (
+                            <div className="space-y-1">
+                              <p className="text-sm font-semibold text-gray-300">Slogans:</p>
+                              {fighter.biography.split(' | ').filter(s => s.trim()).map((slogan: string, index: number) => (
+                                <p key={index} className="text-sm text-gray-400 italic">"{slogan}"</p>
+                              ))}
+                            </div>
+                          )}
+                          
+                          <div className="flex items-center space-x-4 text-sm">
+                            <span className="text-red-400">STR: {fighter.strength}</span>
+                            <span className="text-blue-400">SPD: {fighter.speed}</span>
+                            <span className="text-green-400">TEC: {fighter.technique}</span>
+                            <span className="text-purple-400">CHA: {fighter.charisma}</span>
+                            <span className="text-yellow-400">END: {fighter.endurance}</span>
+                          </div>
+                        </div>
+                        
+                        <div className="flex flex-col space-y-2 ml-4">
+                          <Button
+                            size="sm"
+                            className="bg-green-600 hover:bg-green-700"
+                            onClick={() => handleApproveFighter(fighter.id)}
+                          >
+                            <Check className="mr-1 h-4 w-4" />
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="border-red-500 text-red-400 hover:bg-red-500 hover:text-white bg-transparent"
+                            onClick={() => handleRejectFighter(fighter.id)}
+                          >
+                            <X className="mr-1 h-4 w-4" />
+                            Reject
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))
+              )}
             </div>
           </TabsContent>
 

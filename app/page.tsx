@@ -160,7 +160,8 @@ export default function HomePage() {
           <h3 className="text-3xl font-bold text-white mb-8 text-center">Recent Champions</h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {recentWinners.map((winner, index) => (
-              <Card key={index} className="bg-gradient-to-br from-yellow-900/30 to-yellow-800/20 border-yellow-600/30">
+              <Card key={index} className="bg-gradient-to-br from-gray-900/90 via-black/80 to-gray-900/90 border-2 border-yellow-500/50 shadow-lg shadow-yellow-500/20 hover:shadow-yellow-500/40 hover:scale-105 transition-all duration-300 relative overflow-hidden group">
+                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-yellow-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
                 <CardHeader>
                   <div className="flex items-center space-x-4">
                     <img
