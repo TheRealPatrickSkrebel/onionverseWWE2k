@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'ONIONVERSE FC - Wrestling League',
+  title: 'OnionVerse - Wrestling League',
   description: 'Create fighters and compete in the ultimate wrestling league',
   generator: 'Next.js',
 }

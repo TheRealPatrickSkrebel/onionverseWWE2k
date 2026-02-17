@@ -8,6 +8,9 @@ import { Trophy, Calendar, Loader2 } from "lucide-react"
 import Link from "next/link"
 import { Fighter, fighterOperations } from "@/lib/supabase"
 
+// Force dynamic rendering to prevent build-time errors
+export const dynamic = 'force-dynamic'
+
 export default function HomePage() {
   const [fighters, setFighters] = useState<Fighter[]>([])
   const [loading, setLoading] = useState(true)
@@ -77,8 +80,8 @@ export default function HomePage() {
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
-              <div className="text-2xl font-bold text-red-500">
-                <span className="text-white">ONIONVERSE</span> FIGHTING CHAMPIONSHIP
+              <div className="text-2xl font-bold text-white">
+                OnionVerse
               </div>
               <Badge variant="outline" className="border-yellow-500 text-yellow-500">
                 2025
@@ -219,7 +222,7 @@ export default function HomePage() {
       {/* Footer */}
       <footer className="bg-black border-t border-red-800/30 py-8 px-4">
         <div className="container mx-auto text-center">
-          <div className="text-2xl font-bold text-red-500 mb-4">ONIONVERSE FIGHTING CHAMPIONSHIP 2025</div>
+          <div className="text-2xl font-bold text-red-500 mb-4">OnionVerse 2025</div>
           <p className="text-gray-400">The premier WWE 2K league experience. All rights reserved.</p>
         </div>
       </footer>

@@ -185,8 +185,8 @@ export default function UserDashboard() {
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
-              <Link href="/" className="text-2xl font-bold text-red-500">
-                <span className="text-white">ONIONVERSE</span> FC
+              <Link href="/" className="text-2xl font-bold text-white">
+                OnionVerse
               </Link>
               <Badge variant="outline" className="border-blue-500 text-blue-400">
                 User Dashboard

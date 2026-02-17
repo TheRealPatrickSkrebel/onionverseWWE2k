@@ -11,6 +11,9 @@ import { LogOut, Edit, Plus, Shield, Loader2, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { Fighter, fighterOperations, authHelpers } from "@/lib/supabase"
 
+// Force dynamic rendering to prevent build-time errors
+export const dynamic = 'force-dynamic'
+
 export default function AdminDashboard() {
   const [fighters, setFighters] = useState<Fighter[]>([])
   const [loading, setLoading] = useState(true)
@@ -156,8 +159,8 @@ export default function AdminDashboard() {
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
-              <Link href="/" className="text-2xl font-bold text-red-500">
-                <span className="text-white">ONIONVERSE</span> FC
+              <Link href="/" className="text-2xl font-bold text-white">
+                OnionVerse
               </Link>
               <div className="flex items-center space-x-2">
                 <Shield className="h-5 w-5 text-yellow-500" />
