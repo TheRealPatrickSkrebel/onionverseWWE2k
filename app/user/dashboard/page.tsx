@@ -11,6 +11,9 @@ import Link from "next/link"
 import { supabase, Fighter, fighterOperations, authHelpers } from "@/lib/supabase"
 import { debugSupabase, checkEnvironment } from "@/lib/debug"
 
+// Force dynamic rendering to prevent build-time errors
+export const dynamic = 'force-dynamic'
+
 export default function UserDashboard() {
   const [user, setUser] = useState<any>(null)
   const [fighters, setFighters] = useState<Fighter[]>([])

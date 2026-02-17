@@ -8,6 +8,9 @@ import { Trophy, TrendingUp, TrendingDown, Minus, ArrowLeft, Loader2 } from "luc
 import Link from "next/link"
 import { Fighter, fighterOperations } from "@/lib/supabase"
 
+// Force dynamic rendering to prevent build-time errors
+export const dynamic = 'force-dynamic'
+
 export default function StandingsPage() {
   const [fighters, setFighters] = useState<Fighter[]>([])
   const [loading, setLoading] = useState(true)

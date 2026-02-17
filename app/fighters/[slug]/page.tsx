@@ -8,6 +8,9 @@ import { Trophy, ArrowLeft, TrendingUp } from "lucide-react"
 import Link from "next/link"
 import { Fighter, fighterOperations } from "@/lib/supabase"
 
+// Force dynamic rendering to prevent build-time errors
+export const dynamic = 'force-dynamic'
+
 export default function FighterProfilePage({ params }: { params: { slug: string } }) {
   const [fighter, setFighter] = useState<Fighter | null>(null)
   const [loading, setLoading] = useState(true)
