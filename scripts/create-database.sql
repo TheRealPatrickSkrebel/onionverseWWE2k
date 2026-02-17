@@ -1,15 +1,7 @@
 -- Create database schema for Onionverse Fighting Championship
 
--- Users table
-CREATE TABLE IF NOT EXISTS users (
-    id SERIAL PRIMARY KEY,
-    username VARCHAR(50) UNIQUE NOT NULL,
-    email VARCHAR(100) UNIQUE NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
-    role VARCHAR(20) DEFAULT 'user' CHECK (role IN ('user', 'admin')),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
+-- Note: Using Supabase auth system, so no custom users table needed
+-- Users are managed by auth.users table with UUID primary keys
 
 -- Organizations/Leagues table
 CREATE TABLE IF NOT EXISTS organizations (
@@ -23,11 +15,12 @@ CREATE TABLE IF NOT EXISTS organizations (
 -- Fighters table
 CREATE TABLE IF NOT EXISTS fighters (
     id SERIAL PRIMARY KEY,
-    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE, -- Made optional for now
+    user_id UUID, -- References auth.users(id) - Supabase auth user ID
     name VARCHAR(100) NOT NULL,
     nickname VARCHAR(100),
     height VARCHAR(20),
     weight VARCHAR(20),
+    weight_class VARCHAR(50),
     hometown VARCHAR(100),
     finisher VARCHAR(100),
     biography TEXT, -- This stores the slogans separated by ' | '
@@ -44,9 +37,10 @@ CREATE TABLE IF NOT EXISTS fighters (
     -- Record
     wins INTEGER DEFAULT 0,
     losses INTEGER DEFAULT 0,
+    ranking INTEGER,
     
     -- Status
-    status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'inactive', 'suspended')),
+    status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'inactive', 'suspended', 'rejected')),
     organization_id INTEGER REFERENCES organizations(id),
     
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -110,7 +104,7 @@ CREATE TABLE IF NOT EXISTS content (
     thumbnail_url VARCHAR(500),
     fighter_id INTEGER REFERENCES fighters(id),
     organization_id INTEGER REFERENCES organizations(id),
-    created_by INTEGER REFERENCES users(id),
+    created_by UUID, -- References auth.users(id)
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -123,3 +117,48 @@ CREATE INDEX IF NOT EXISTS idx_matches_fighter2_id ON matches(fighter2_id);
 CREATE INDEX IF NOT EXISTS idx_matches_date ON matches(match_date);
 CREATE INDEX IF NOT EXISTS idx_rankings_organization_id ON rankings(organization_id);
 CREATE INDEX IF NOT EXISTS idx_rankings_rank_position ON rankings(rank_position);
+
+-- Enable Row Level Security (RLS) for all tables
+ALTER TABLE fighters ENABLE ROW LEVEL SECURITY;
+ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE championships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE championship_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE matches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE rankings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE content ENABLE ROW LEVEL SECURITY;
+
+-- RLS Policies for fighters table
+CREATE POLICY "Users can view all fighters" ON fighters 
+    FOR SELECT USING (true);
+
+CREATE POLICY "Users can create their own fighters" ON fighters 
+    FOR INSERT WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Users can update their own fighters" ON fighters 
+    FOR UPDATE USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can delete their own fighters" ON fighters 
+    FOR DELETE USING (auth.uid() = user_id);
+
+-- RLS Policies for organizations table
+CREATE POLICY "Everyone can view organizations" ON organizations 
+    FOR SELECT USING (true);
+
+-- RLS Policies for other tables (basic read access)
+CREATE POLICY "Everyone can view championships" ON championships 
+    FOR SELECT USING (true);
+
+CREATE POLICY "Everyone can view championship history" ON championship_history 
+    FOR SELECT USING (true);
+
+CREATE POLICY "Everyone can view matches" ON matches 
+    FOR SELECT USING (true);
+
+CREATE POLICY "Everyone can view rankings" ON rankings 
+    FOR SELECT USING (true);
+
+CREATE POLICY "Users can view content" ON content 
+    FOR SELECT USING (true);
+
+CREATE POLICY "Users can create their own content" ON content 
+    FOR INSERT WITH CHECK (auth.uid() = created_by);

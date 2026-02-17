@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import Link from "next/link"
 import { ArrowLeft, LogIn } from "lucide-react"
+import { authHelpers } from "@/lib/supabase"
 
 export default function LoginPage() {
   const [email, setEmail] = useState("")
@@ -22,17 +23,14 @@ export default function LoginPage() {
     setLoading(true)
     setError("")
 
-    // Simulate login process
-    setTimeout(() => {
-      if (email === "admin@ofc.com" && password === "admin123") {
-        window.location.href = "/admin/dashboard"
-      } else if (email && password) {
-        window.location.href = "/user/dashboard"
-      } else {
-        setError("Invalid credentials")
-      }
+    try {
+      await authHelpers.signIn(email, password)
+      // All logged in users go to admin dashboard
+      window.location.href = "/admin/dashboard"
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "An unexpected error occurred")
       setLoading(false)
-    }, 1000)
+    }
   }
 
   return (
@@ -100,20 +98,7 @@ export default function LoginPage() {
               </Button>
             </form>
 
-            <div className="mt-6 text-center">
-              <p className="text-gray-400">
-                Don't have an account?{" "}
-                <Link href="/auth/register" className="text-red-400 hover:text-red-300">
-                  Register here
-                </Link>
-              </p>
-            </div>
 
-            <div className="mt-4 p-3 bg-blue-900/20 rounded border border-blue-800/30">
-              <p className="text-sm text-blue-400 font-semibold">Demo Credentials:</p>
-              <p className="text-xs text-gray-300">Admin: admin@ofc.com / admin123</p>
-              <p className="text-xs text-gray-300">User: any email / any password</p>
-            </div>
           </CardContent>
         </Card>
       </div>

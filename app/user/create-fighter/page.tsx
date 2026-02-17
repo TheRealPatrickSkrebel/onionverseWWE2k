@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
 import Link from "next/link"
 import { ArrowLeft, User, Save, Plus, X } from "lucide-react"
+import { fighterOperations, authHelpers } from "@/lib/supabase"
 
 export default function CreateFighterPage() {
   const [formData, setFormData] = useState({
@@ -24,45 +25,42 @@ export default function CreateFighterPage() {
     setLoading(true)
 
     try {
-      // Filter out empty slogans and join them
-      const filteredSlogans = formData.slogans.filter(s => s.trim())
-      const slogansText = filteredSlogans.join(' | ')
+      // Get current user
+      const currentUser = await authHelpers.getCurrentUser()
       
-      // Create fighter in database
-      const { supabase } = await import('@/lib/supabase')
-      const { data, error } = await supabase
-        .from('fighters')
-        .insert([
-          {
-            // Temporarily remove user_id requirement
-            name: formData.name.trim(),
-            nickname: formData.nickname.trim() || null,
-            biography: slogansText || null,
-            status: 'pending',
-            // Default stats
-            strength: 50,
-            speed: 50,
-            technique: 50,
-            charisma: 50,
-            endurance: 50,
-            wins: 0,
-            losses: 0
-          }
-        ])
-        .select()
-
-      if (error) {
-        console.error('Error creating fighter:', error)
-        alert(`Failed to create fighter: ${error.message}`)
+      if (!currentUser) {
+        alert("Please log in to create a fighter")
         setLoading(false)
         return
       }
 
-      console.log('Fighter created successfully:', data)
+      // Filter out empty slogans and join them
+      const filteredSlogans = formData.slogans.filter(s => s.trim())
+      const slogansText = filteredSlogans.join(' | ')
+      
+      // Create fighter using helper function
+      const fighterData = {
+        name: formData.name.trim(),
+        nickname: formData.nickname.trim() || null,
+        biography: slogansText || null,
+        status: 'pending' as const,
+        // Default stats
+        strength: 50,
+        speed: 50,
+        technique: 50,
+        charisma: 50,
+        endurance: 50,
+        wins: 0,
+        losses: 0
+      }
+
+      const createdFighter = await fighterOperations.createFighter(fighterData)
+      console.log('Fighter created successfully:', createdFighter)
       setSuccess(true)
     } catch (error) {
       console.error('Error:', error)
-      alert(`Failed to create fighter: ${error}`)
+      const errorMessage = error instanceof Error ? error.message : "An unexpected error occurred"
+      alert(`Failed to create fighter: ${errorMessage}`)
     } finally {
       setLoading(false)
     }
@@ -202,89 +200,91 @@ export default function CreateFighterPage() {
                 
                 <div className="space-y-3">
                   {formData.slogans.map((slogan, index) => (
-                    <div key={index} className="flex gap-2">
+                    <div key={index} className="flex items-center space-x-2">
                       <Input
                         value={slogan}
                         onChange={(e) => updateSlogan(index, e.target.value)}
                         className="bg-gray-900/50 border-gray-700 text-white"
-                        placeholder={`Slogan ${index + 1} - "Can you smell what The Rock is cooking?"`}
+                        placeholder={`Slogan ${index + 1} (optional)`}
                       />
                       {formData.slogans.length > 1 && (
                         <Button
                           type="button"
                           variant="outline"
-                          size="icon"
-                          className="border-red-500 text-red-500 hover:bg-red-500 hover:text-white"
+                          size="sm"
                           onClick={() => removeSlogan(index)}
+                          className="border-red-500 text-red-400 hover:bg-red-500 hover:text-white bg-transparent"
                         >
                           <X className="h-4 w-4" />
                         </Button>
                       )}
                     </div>
                   ))}
+                  
+                  {formData.slogans.length < 5 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={addSlogan}
+                      className="w-full border-blue-500 text-blue-400 hover:bg-blue-500 hover:text-white bg-transparent"
+                    >
+                      <Plus className="mr-2 h-4 w-4" />
+                      Add Another Slogan
+                    </Button>
+                  )}
                 </div>
                 
-                {formData.slogans.length < 5 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full border-yellow-500 text-yellow-400 hover:bg-yellow-500 hover:text-black"
-                    onClick={addSlogan}
-                  >
-                    <Plus className="mr-2 h-4 w-4" />
-                    Add Another Slogan
-                  </Button>
-                )}
-                
                 <p className="text-sm text-gray-500 text-center">
-                  Catchphrases and signature sayings that define your fighter
+                  Create memorable catchphrases for your fighter (up to 5)
                 </p>
               </div>
 
               {/* Fighter Preview */}
-              <div className="bg-gradient-to-r from-red-900/20 to-blue-900/20 p-6 rounded-lg border border-yellow-500/30">
-                <h3 className="text-white font-bold text-lg mb-4 text-center">Fighter Preview</h3>
+              <div className="bg-gray-900/50 p-6 rounded-lg border border-gray-700">
+                <h3 className="text-lg font-semibold text-white mb-4 text-center">Fighter Preview</h3>
                 <div className="text-center space-y-2">
-                  <h4 className="text-2xl font-bold text-yellow-400">
+                  <h4 className="text-2xl font-bold text-red-400">
                     {formData.name || "Your Fighter Name"}
                   </h4>
                   {formData.nickname && (
-                    <p className="text-lg text-gray-300">"{formData.nickname}"</p>
+                    <p className="text-lg text-yellow-400">"{formData.nickname}"</p>
                   )}
-                  {formData.slogans.filter(s => s.trim()).length > 0 && (
-                    <div className="mt-3 space-y-1">
-                      <p className="text-sm text-gray-400 font-semibold">Signature Slogans:</p>
-                      {formData.slogans.filter(s => s.trim()).map((slogan, index) => (
-                        <p key={index} className="text-sm text-gray-300 italic">"{slogan}"</p>
-                      ))}
-                    </div>
-                  )}
-                  <div className="mt-4 pt-4 border-t border-gray-600">
-                    <Badge className="bg-yellow-600 text-black">
-                      Status: Pending Approval
-                    </Badge>
+                  <div className="mt-4 space-y-1">
+                    {formData.slogans.filter(s => s.trim()).map((slogan, index) => (
+                      <p key={index} className="text-sm text-gray-300 italic">
+                        "{slogan}"
+                      </p>
+                    ))}
+                    {formData.slogans.filter(s => s.trim()).length === 0 && (
+                      <p className="text-sm text-gray-500 italic">No slogans yet</p>
+                    )}
                   </div>
                 </div>
               </div>
 
               {/* Submit Button */}
-              <Button 
-                type="submit" 
-                className="w-full bg-red-600 hover:bg-red-700 text-white h-14 text-xl font-bold"
-                disabled={loading || !formData.name}
-              >
-                {loading ? (
-                  <div className="flex items-center">
-                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
-                    Creating Fighter...
-                  </div>
-                ) : (
-                  <>
-                    <Save className="mr-2 h-6 w-6" />
-                    Create Fighter
-                  </>
-                )}
-              </Button>
+              <div className="pt-6">
+                <Button 
+                  type="submit" 
+                  className="w-full bg-red-600 hover:bg-red-700 text-white h-14 text-lg font-semibold"
+                  disabled={loading || !formData.name.trim()}
+                >
+                  {loading ? (
+                    <>
+                      <Save className="mr-2 h-5 w-5 animate-spin" />
+                      Creating Fighter...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="mr-2 h-5 w-5" />
+                      Create Fighter
+                    </>
+                  )}
+                </Button>
+                <p className="text-sm text-gray-500 text-center mt-2">
+                  Your fighter will be submitted for admin approval
+                </p>
+              </div>
             </form>
           </CardContent>
         </Card>

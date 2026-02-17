@@ -1,50 +1,34 @@
+"use client"
+
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Progress } from "@/components/ui/progress"
-import { Trophy, TrendingUp, TrendingDown, Minus, ArrowLeft } from "lucide-react"
+import { Trophy, TrendingUp, TrendingDown, Minus, ArrowLeft, Loader2 } from "lucide-react"
 import Link from "next/link"
+import { Fighter, fighterOperations } from "@/lib/supabase"
 
 export default function StandingsPage() {
-  const rawStandings = [
-    { rank: 1, name: "Thunder Strike", wins: 15, losses: 2, winRate: 88.2, trend: "up", points: 1520 },
-    { rank: 2, name: "Iron Fist", wins: 13, losses: 3, winRate: 81.3, trend: "up", points: 1485 },
-    { rank: 3, name: "Steel Crusher", wins: 12, losses: 4, winRate: 75.0, trend: "same", points: 1420 },
-    { rank: 4, name: "Lightning Bolt", wins: 11, losses: 5, winRate: 68.8, trend: "down", points: 1380 },
-    { rank: 5, name: "Shadow Walker", wins: 10, losses: 6, winRate: 62.5, trend: "up", points: 1340 },
-    { rank: 6, name: "Fire Storm", wins: 9, losses: 7, winRate: 56.3, trend: "down", points: 1290 },
-    { rank: 7, name: "Rock Solid", wins: 8, losses: 8, winRate: 50.0, trend: "same", points: 1250 },
-    { rank: 8, name: "Quick Strike", wins: 7, losses: 9, winRate: 43.8, trend: "down", points: 1200 },
-  ]
+  const [fighters, setFighters] = useState<Fighter[]>([])
+  const [loading, setLoading] = useState(true)
 
-  const smackdownStandings = [
-    { rank: 1, name: "Apex Predator", wins: 14, losses: 1, winRate: 93.3, trend: "up", points: 1580 },
-    { rank: 2, name: "Venom Strike", wins: 12, losses: 3, winRate: 80.0, trend: "up", points: 1460 },
-    { rank: 3, name: "Titan Force", wins: 11, losses: 4, winRate: 73.3, trend: "same", points: 1400 },
-    { rank: 4, name: "Storm Breaker", wins: 10, losses: 5, winRate: 66.7, trend: "up", points: 1360 },
-    { rank: 5, name: "Night Fury", wins: 9, losses: 6, winRate: 60.0, trend: "down", points: 1320 },
-    { rank: 6, name: "Bone Crusher", wins: 8, losses: 7, winRate: 53.3, trend: "same", points: 1280 },
-    { rank: 7, name: "Wild Card", wins: 6, losses: 9, winRate: 40.0, trend: "down", points: 1180 },
-    { rank: 8, name: "Last Stand", wins: 5, losses: 10, winRate: 33.3, trend: "down", points: 1120 },
-  ]
+  useEffect(() => {
+    fetchFighters()
+  }, [])
 
-  const nxtStandings = [
-    { rank: 1, name: "Rising Star", wins: 10, losses: 1, winRate: 90.9, trend: "up", points: 1350 },
-    { rank: 2, name: "Future Shock", wins: 9, losses: 2, winRate: 81.8, trend: "up", points: 1320 },
-    { rank: 3, name: "Next Level", wins: 8, losses: 3, winRate: 72.7, trend: "same", points: 1280 },
-    { rank: 4, name: "Breakout", wins: 7, losses: 4, winRate: 63.6, trend: "up", points: 1240 },
-    { rank: 5, name: "Rookie Rage", wins: 6, losses: 5, winRate: 54.5, trend: "down", points: 1200 },
-    { rank: 6, name: "New Blood", wins: 5, losses: 6, winRate: 45.5, trend: "same", points: 1160 },
-  ]
-
-  const getTrendIcon = (trend: string) => {
-    switch (trend) {
-      case "up":
-        return <TrendingUp className="h-4 w-4 text-green-400" />
-      case "down":
-        return <TrendingDown className="h-4 w-4 text-red-400" />
-      default:
-        return <Minus className="h-4 w-4 text-gray-400" />
+  const fetchFighters = async () => {
+    try {
+      const data = await fighterOperations.getAllFighters()
+      // Sort by wins descending, then by win percentage
+      const sorted = data.sort((a, b) => {
+        if (b.wins !== a.wins) return b.wins - a.wins
+        return b.win_percentage - a.win_percentage
+      })
+      setFighters(sorted)
+    } catch (error) {
+      console.error('Error fetching fighters:', error)
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -55,56 +39,13 @@ export default function StandingsPage() {
     return "bg-gray-600"
   }
 
-  const StandingsTable = ({ standings, division }: { standings: any[]; division: string }) => (
-    <div className="space-y-4">
-      {standings.map((fighter, index) => (
-        <Card key={index} className="bg-black/50 border-red-800/30 hover:border-red-600/50 transition-colors">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-4">
-                <div className="flex items-center space-x-3">
-                  <Badge className={`${getRankBadgeColor(fighter.rank)} text-white font-bold px-3 py-1`}>
-                    #{fighter.rank}
-                  </Badge>
-                  {fighter.rank === 1 && <Trophy className="h-5 w-5 text-yellow-500" />}
-                </div>
-                <div>
-                  <h3 className="text-xl font-bold text-white">{fighter.name}</h3>
-                  <p className="text-gray-400">{division} Division</p>
-                </div>
-              </div>
+  const getFighterSlug = (name: string) => {
+    return name.toLowerCase().replace(/\s+/g, '-')
+  }
 
-              <div className="flex items-center space-x-8">
-                <div className="text-center">
-                  <div className="text-sm text-gray-400">Record</div>
-                  <div className="text-white font-semibold">
-                    <span className="text-green-400">{fighter.wins}W</span> -
-                    <span className="text-red-400">{fighter.losses}L</span>
-                  </div>
-                </div>
-
-                <div className="text-center">
-                  <div className="text-sm text-gray-400">Win Rate</div>
-                  <div className="text-white font-semibold">{fighter.winRate}%</div>
-                  <Progress value={fighter.winRate} className="w-16 h-2 mt-1" />
-                </div>
-
-                <div className="text-center">
-                  <div className="text-sm text-gray-400">Points</div>
-                  <div className="text-white font-semibold">{fighter.points}</div>
-                </div>
-
-                <div className="text-center">
-                  <div className="text-sm text-gray-400">Trend</div>
-                  <div className="flex justify-center mt-1">{getTrendIcon(fighter.trend)}</div>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  )
+  const avgWinRate = fighters.length > 0
+    ? Math.round(fighters.reduce((acc, f) => acc + f.win_percentage, 0) / fighters.length)
+    : 0
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-red-900 via-black to-blue-900">
@@ -142,112 +83,105 @@ export default function StandingsPage() {
             Back to Home
           </Link>
           <h1 className="text-4xl font-bold text-white mb-2">League Standings</h1>
-          <p className="text-gray-400">Current rankings across all divisions</p>
+          <p className="text-gray-400">Current rankings for all fighters</p>
         </div>
 
-        {/* Division Stats */}
+        {/* League Stats */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           <Card className="bg-red-900/20 border-red-800/30">
             <CardHeader>
-              <CardTitle className="text-red-400">RAW Division</CardTitle>
-              <CardDescription className="text-gray-400">Monday Night RAW</CardDescription>
+              <CardTitle className="text-red-400">Active Fighters</CardTitle>
+              <CardDescription className="text-gray-400">Total competitors</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-400">Active Fighters:</span>
-                  <span className="text-white">{rawStandings.length}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-400">Champion:</span>
-                  <span className="text-yellow-400">{rawStandings[0].name}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-400">Avg Win Rate:</span>
-                  <span className="text-white">
-                    {Math.round(rawStandings.reduce((acc, f) => acc + f.winRate, 0) / rawStandings.length)}%
-                  </span>
-                </div>
-              </div>
+              <div className="text-3xl font-bold text-white">{fighters.length}</div>
             </CardContent>
           </Card>
 
           <Card className="bg-blue-900/20 border-blue-800/30">
             <CardHeader>
-              <CardTitle className="text-blue-400">SmackDown Division</CardTitle>
-              <CardDescription className="text-gray-400">Friday Night SmackDown</CardDescription>
+              <CardTitle className="text-blue-400">Current Champion</CardTitle>
+              <CardDescription className="text-gray-400">Top ranked fighter</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-400">Active Fighters:</span>
-                  <span className="text-white">{smackdownStandings.length}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-400">Champion:</span>
-                  <span className="text-yellow-400">{smackdownStandings[0].name}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-400">Avg Win Rate:</span>
-                  <span className="text-white">
-                    {Math.round(smackdownStandings.reduce((acc, f) => acc + f.winRate, 0) / smackdownStandings.length)}%
-                  </span>
-                </div>
-              </div>
+              <div className="text-xl font-bold text-yellow-400">{fighters[0]?.name || "N/A"}</div>
             </CardContent>
           </Card>
 
           <Card className="bg-yellow-900/20 border-yellow-800/30">
             <CardHeader>
-              <CardTitle className="text-yellow-400">NXT Division</CardTitle>
-              <CardDescription className="text-gray-400">Wednesday Night NXT</CardDescription>
+              <CardTitle className="text-yellow-400">Avg Win Rate</CardTitle>
+              <CardDescription className="text-gray-400">League average</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-400">Active Fighters:</span>
-                  <span className="text-white">{nxtStandings.length}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-400">Champion:</span>
-                  <span className="text-yellow-400">{nxtStandings[0].name}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-400">Avg Win Rate:</span>
-                  <span className="text-white">
-                    {Math.round(nxtStandings.reduce((acc, f) => acc + f.winRate, 0) / nxtStandings.length)}%
-                  </span>
-                </div>
-              </div>
+              <div className="text-3xl font-bold text-white">{avgWinRate}%</div>
             </CardContent>
           </Card>
         </div>
 
-        <Tabs defaultValue="raw" className="space-y-6">
-          <TabsList className="bg-black/50 border border-red-800/30">
-            <TabsTrigger value="raw" className="data-[state=active]:bg-red-600">
-              RAW Division
-            </TabsTrigger>
-            <TabsTrigger value="smackdown" className="data-[state=active]:bg-blue-600">
-              SmackDown Division
-            </TabsTrigger>
-            <TabsTrigger value="nxt" className="data-[state=active]:bg-yellow-600">
-              NXT Division
-            </TabsTrigger>
-          </TabsList>
+        {/* All Fighters Standings */}
+        {loading ? (
+          <div className="flex justify-center items-center py-12">
+            <Loader2 className="h-8 w-8 animate-spin text-red-500" />
+          </div>
+        ) : fighters.length === 0 ? (
+          <div className="text-center text-gray-400 py-12">
+            <p>No fighters yet. Add fighters in the admin dashboard!</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {fighters.map((fighter, index) => (
+              <Link key={fighter.id} href={`/fighters/${getFighterSlug(fighter.name)}`}>
+                <Card className="bg-black/50 border-red-800/30 hover:border-red-600/50 transition-colors cursor-pointer">
+                  <CardContent className="p-6">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center space-x-4">
+                        <div className="flex items-center space-x-3">
+                          <Badge className={`${getRankBadgeColor(index + 1)} text-white font-bold px-3 py-1`}>
+                            #{index + 1}
+                          </Badge>
+                          {index === 0 && <Trophy className="h-5 w-5 text-yellow-500" />}
+                        </div>
+                        <img
+                          src={fighter.image_url || "/placeholder.svg"}
+                          alt={fighter.name}
+                          className="w-16 h-16 rounded-full border-2 border-gray-600"
+                        />
+                        <div>
+                          <h3 className="text-xl font-bold text-white">{fighter.name}</h3>
+                          {fighter.nickname && (
+                            <p className="text-gray-400 text-sm">"{fighter.nickname}"</p>
+                          )}
+                        </div>
+                      </div>
 
-          <TabsContent value="raw">
-            <StandingsTable standings={rawStandings} division="RAW" />
-          </TabsContent>
+                      <div className="flex items-center space-x-8">
+                        <div className="text-center">
+                          <div className="text-sm text-gray-400">Record</div>
+                          <div className="text-white font-semibold">
+                            <span className="text-green-400">{fighter.wins}W</span> -
+                            <span className="text-red-400">{fighter.losses}L</span>
+                          </div>
+                        </div>
 
-          <TabsContent value="smackdown">
-            <StandingsTable standings={smackdownStandings} division="SmackDown" />
-          </TabsContent>
+                        <div className="text-center">
+                          <div className="text-sm text-gray-400">Win Rate</div>
+                          <div className="text-white font-semibold">{fighter.win_percentage.toFixed(1)}%</div>
+                          <Progress value={fighter.win_percentage} className="w-16 h-2 mt-1" />
+                        </div>
 
-          <TabsContent value="nxt">
-            <StandingsTable standings={nxtStandings} division="NXT" />
-          </TabsContent>
-        </Tabs>
+                        <div className="text-center">
+                          <div className="text-sm text-gray-400">Total Fights</div>
+                          <div className="text-white font-semibold">{fighter.total_fights}</div>
+                        </div>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

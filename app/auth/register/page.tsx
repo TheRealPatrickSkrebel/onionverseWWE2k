@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import Link from "next/link"
 import { ArrowLeft, UserPlus } from "lucide-react"
+import { authHelpers } from "@/lib/supabase"
 
 export default function RegisterPage() {
   const [formData, setFormData] = useState({
@@ -34,11 +35,30 @@ export default function RegisterPage() {
       return
     }
 
-    // Simulate registration process
-    setTimeout(() => {
+    if (formData.password.length < 6) {
+      setError("Password must be at least 6 characters long")
+      setLoading(false)
+      return
+    }
+
+    try {
+      const result = await authHelpers.signUp(
+        formData.email,
+        formData.password,
+        {
+          username: formData.username,
+          role: formData.role,
+        }
+      )
+
+      console.log('Registration result:', result)
       setSuccess(true)
       setLoading(false)
-    }, 1000)
+    } catch (err) {
+      console.error('Registration error:', err)
+      setError(err instanceof Error ? err.message : "An unexpected error occurred")
+      setLoading(false)
+    }
   }
 
   if (success) {
@@ -51,9 +71,19 @@ export default function RegisterPage() {
           </CardHeader>
           <CardContent className="text-center space-y-4">
             <p className="text-white">Your account has been created successfully.</p>
-            <Link href="/auth/login">
-              <Button className="bg-red-600 hover:bg-red-700 text-white">Sign In Now</Button>
-            </Link>
+            <p className="text-sm text-gray-400">
+              You can now sign in and start creating fighters!
+            </p>
+            <div className="space-y-2">
+              <Link href="/auth/login">
+                <Button className="w-full bg-red-600 hover:bg-red-700 text-white">Sign In Now</Button>
+              </Link>
+              <Link href="/user/dashboard">
+                <Button variant="outline" className="w-full border-blue-500 text-blue-400 hover:bg-blue-500 hover:text-white bg-transparent">
+                  Go to Dashboard
+                </Button>
+              </Link>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -124,7 +154,7 @@ export default function RegisterPage() {
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                   className="bg-gray-900/50 border-gray-700 text-white"
-                  placeholder="Create a password"
+                  placeholder="Create a password (min 6 characters)"
                   required
                 />
               </div>
@@ -163,6 +193,13 @@ export default function RegisterPage() {
                   Sign in here
                 </Link>
               </p>
+            </div>
+            
+            <div className="mt-4 p-3 bg-blue-900/20 rounded border border-blue-800/30">
+              <p className="text-sm text-blue-400 font-semibold">Getting Started:</p>
+              <p className="text-xs text-gray-300">1. Create your account</p>
+              <p className="text-xs text-gray-300">2. Sign in to your dashboard</p>
+              <p className="text-xs text-gray-300">3. Create your first fighter</p>
             </div>
           </CardContent>
         </Card>
