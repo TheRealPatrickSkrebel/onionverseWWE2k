@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { LogOut, Edit, Plus, Shield, Loader2, Trash2 } from "lucide-react"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import Link from "next/link"
 import { Fighter, fighterOperations, authHelpers } from "@/lib/supabase"
 
@@ -23,16 +24,22 @@ export default function AdminDashboard() {
   const [formData, setFormData] = useState<Partial<Fighter>>({
     name: "",
     nickname: "",
+    status: "active",
     wins: 0,
     losses: 0,
     main_event_appearances: 0,
     onion_championship_reigns: 0,
     onion_championship_days: 0,
-    mito_briefcases: 0,
+    onion_championship_defenses: 0,
     king_of_the_onion_wins: 0,
+    king_of_the_onion_defenses: 0,
+    double_championship_wins: 0,
+    double_championship_defenses: 0,
+    double_championship_days: 0,
+    mito_briefcases: 0,
     onion_rumble_wins: 0,
     elimination_chamber_wins: 0,
-    onion_gauntlet_wins: 0,
+    onion_mania_headlines: 0,
   })
   const [saving, setSaving] = useState(false)
 
@@ -59,16 +66,22 @@ export default function AdminDashboard() {
       name: fighter.name,
       nickname: fighter.nickname || "",
       image_url: fighter.image_url || "",
+      status: fighter.status || "active",
       wins: fighter.wins,
       losses: fighter.losses,
       main_event_appearances: fighter.main_event_appearances,
       onion_championship_reigns: fighter.onion_championship_reigns,
       onion_championship_days: fighter.onion_championship_days,
-      mito_briefcases: fighter.mito_briefcases,
+      onion_championship_defenses: fighter.onion_championship_defenses || 0,
       king_of_the_onion_wins: fighter.king_of_the_onion_wins,
+      king_of_the_onion_defenses: fighter.king_of_the_onion_defenses || 0,
+      double_championship_wins: fighter.double_championship_wins || 0,
+      double_championship_defenses: fighter.double_championship_defenses || 0,
+      double_championship_days: fighter.double_championship_days || 0,
+      mito_briefcases: fighter.mito_briefcases,
       onion_rumble_wins: fighter.onion_rumble_wins,
       elimination_chamber_wins: fighter.elimination_chamber_wins,
-      onion_gauntlet_wins: fighter.onion_gauntlet_wins,
+      onion_mania_headlines: fighter.onion_mania_headlines || 0,
     })
     setIsEditDialogOpen(true)
   }
@@ -79,16 +92,22 @@ export default function AdminDashboard() {
       name: "",
       nickname: "",
       image_url: "",
+      status: "active",
       wins: 0,
       losses: 0,
       main_event_appearances: 0,
       onion_championship_reigns: 0,
       onion_championship_days: 0,
-      mito_briefcases: 0,
+      onion_championship_defenses: 0,
       king_of_the_onion_wins: 0,
+      king_of_the_onion_defenses: 0,
+      double_championship_wins: 0,
+      double_championship_defenses: 0,
+      double_championship_days: 0,
+      mito_briefcases: 0,
       onion_rumble_wins: 0,
       elimination_chamber_wins: 0,
-      onion_gauntlet_wins: 0,
+      onion_mania_headlines: 0,
     })
     setIsCreateDialogOpen(true)
   }
@@ -265,10 +284,17 @@ export default function AdminDashboard() {
                     fighters.map((fighter) => (
                       <TableRow key={fighter.id} className="border-red-800/30">
                         <TableCell className="text-white font-semibold">
-                          {fighter.name}
-                          {fighter.nickname && (
-                            <span className="text-gray-400 text-sm ml-2">"{fighter.nickname}"</span>
-                          )}
+                          <div className="flex items-center space-x-2">
+                            <span>{fighter.name}</span>
+                            {fighter.nickname && (
+                              <span className="text-gray-400 text-sm">"{fighter.nickname}"</span>
+                            )}
+                            {fighter.status && fighter.status !== 'active' && (
+                              <Badge variant="outline" className="text-xs">
+                                {fighter.status}
+                              </Badge>
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell className="text-green-400">{fighter.wins}</TableCell>
                         <TableCell className="text-red-400">{fighter.losses}</TableCell>
@@ -344,20 +370,38 @@ export default function AdminDashboard() {
                 />
               </div>
             </div>
-            <div>
-              <Label htmlFor="image_url" className="text-white">Image URL (Headshot)</Label>
-              <Input
-                id="image_url"
-                type="url"
-                value={formData.image_url || ""}
-                onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
-                className="bg-gray-800 border-gray-700 text-white mt-1"
-                placeholder="https://example.com/image.jpg"
-              />
-              <p className="text-xs text-gray-400 mt-1">URL to fighter's headshot image</p>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="status" className="text-white">Status</Label>
+                <Select
+                  value={formData.status || "active"}
+                  onValueChange={(value) => setFormData({ ...formData, status: value as Fighter['status'] })}
+                >
+                  <SelectTrigger className="bg-gray-800 border-gray-700 text-white mt-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="bg-gray-800 border-gray-700">
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="retired">Retired</SelectItem>
+                    <SelectItem value="injured">Injured</SelectItem>
+                    <SelectItem value="suspended">Suspended</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="image_url" className="text-white">Image URL (Headshot)</Label>
+                <Input
+                  id="image_url"
+                  type="url"
+                  value={formData.image_url || ""}
+                  onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
+                  className="bg-gray-800 border-gray-700 text-white mt-1"
+                  placeholder="https://example.com/image.jpg"
+                />
+              </div>
             </div>
 
-            {/* Core Stats */}
+            {/* Core Record Stats */}
             <div className="border-t border-gray-700 pt-4">
               <h3 className="text-white font-semibold mb-4">Core Record</h3>
               <div className="grid grid-cols-2 gap-4">
@@ -404,12 +448,12 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            {/* Championship Stats */}
+            {/* Onion Championship Stats */}
             <div className="border-t border-gray-700 pt-4">
-              <h3 className="text-white font-semibold mb-4">Championship Stats</h3>
-              <div className="grid grid-cols-2 gap-4">
+              <h3 className="text-white font-semibold mb-4">Onion Championship</h3>
+              <div className="grid grid-cols-3 gap-4">
                 <div>
-                  <Label htmlFor="onion_championship_reigns" className="text-white">Onion Championship Reigns</Label>
+                  <Label htmlFor="onion_championship_reigns" className="text-white">Reigns</Label>
                   <Input
                     id="onion_championship_reigns"
                     type="number"
@@ -420,13 +464,93 @@ export default function AdminDashboard() {
                   />
                 </div>
                 <div>
-                  <Label htmlFor="onion_championship_days" className="text-white">Onion Championship Days</Label>
+                  <Label htmlFor="onion_championship_days" className="text-white">Days</Label>
                   <Input
                     id="onion_championship_days"
                     type="number"
                     min="0"
                     value={formData.onion_championship_days || 0}
                     onChange={(e) => setFormData({ ...formData, onion_championship_days: parseInt(e.target.value) || 0 })}
+                    className="bg-gray-800 border-gray-700 text-white mt-1"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="onion_championship_defenses" className="text-white">Defenses</Label>
+                  <Input
+                    id="onion_championship_defenses"
+                    type="number"
+                    min="0"
+                    value={formData.onion_championship_defenses || 0}
+                    onChange={(e) => setFormData({ ...formData, onion_championship_defenses: parseInt(e.target.value) || 0 })}
+                    className="bg-gray-800 border-gray-700 text-white mt-1"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* King of the Onion Stats */}
+            <div className="border-t border-gray-700 pt-4">
+              <h3 className="text-white font-semibold mb-4">King of the Onion</h3>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="king_of_the_onion_wins" className="text-white">Wins</Label>
+                  <Input
+                    id="king_of_the_onion_wins"
+                    type="number"
+                    min="0"
+                    value={formData.king_of_the_onion_wins || 0}
+                    onChange={(e) => setFormData({ ...formData, king_of_the_onion_wins: parseInt(e.target.value) || 0 })}
+                    className="bg-gray-800 border-gray-700 text-white mt-1"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="king_of_the_onion_defenses" className="text-white">Defenses</Label>
+                  <Input
+                    id="king_of_the_onion_defenses"
+                    type="number"
+                    min="0"
+                    value={formData.king_of_the_onion_defenses || 0}
+                    onChange={(e) => setFormData({ ...formData, king_of_the_onion_defenses: parseInt(e.target.value) || 0 })}
+                    className="bg-gray-800 border-gray-700 text-white mt-1"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Double Championship Stats */}
+            <div className="border-t border-gray-700 pt-4">
+              <h3 className="text-white font-semibold mb-4">Double Championship</h3>
+              <div className="grid grid-cols-3 gap-4">
+                <div>
+                  <Label htmlFor="double_championship_wins" className="text-white">Wins</Label>
+                  <Input
+                    id="double_championship_wins"
+                    type="number"
+                    min="0"
+                    value={formData.double_championship_wins || 0}
+                    onChange={(e) => setFormData({ ...formData, double_championship_wins: parseInt(e.target.value) || 0 })}
+                    className="bg-gray-800 border-gray-700 text-white mt-1"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="double_championship_defenses" className="text-white">Defenses</Label>
+                  <Input
+                    id="double_championship_defenses"
+                    type="number"
+                    min="0"
+                    value={formData.double_championship_defenses || 0}
+                    onChange={(e) => setFormData({ ...formData, double_championship_defenses: parseInt(e.target.value) || 0 })}
+                    className="bg-gray-800 border-gray-700 text-white mt-1"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="double_championship_days" className="text-white">Days</Label>
+                  <Input
+                    id="double_championship_days"
+                    type="number"
+                    min="0"
+                    value={formData.double_championship_days || 0}
+                    onChange={(e) => setFormData({ ...formData, double_championship_days: parseInt(e.target.value) || 0 })}
                     className="bg-gray-800 border-gray-700 text-white mt-1"
                   />
                 </div>
@@ -449,13 +573,13 @@ export default function AdminDashboard() {
                   />
                 </div>
                 <div>
-                  <Label htmlFor="king_of_the_onion_wins" className="text-white">King Of The Onion Wins</Label>
+                  <Label htmlFor="elimination_chamber_wins" className="text-white">Elimination Chamber Wins</Label>
                   <Input
-                    id="king_of_the_onion_wins"
+                    id="elimination_chamber_wins"
                     type="number"
                     min="0"
-                    value={formData.king_of_the_onion_wins || 0}
-                    onChange={(e) => setFormData({ ...formData, king_of_the_onion_wins: parseInt(e.target.value) || 0 })}
+                    value={formData.elimination_chamber_wins || 0}
+                    onChange={(e) => setFormData({ ...formData, elimination_chamber_wins: parseInt(e.target.value) || 0 })}
                     className="bg-gray-800 border-gray-700 text-white mt-1"
                   />
                 </div>
@@ -471,24 +595,13 @@ export default function AdminDashboard() {
                   />
                 </div>
                 <div>
-                  <Label htmlFor="elimination_chamber_wins" className="text-white">Elimination Chamber Wins</Label>
+                  <Label htmlFor="onion_mania_headlines" className="text-white">Onion Mania Headlines</Label>
                   <Input
-                    id="elimination_chamber_wins"
+                    id="onion_mania_headlines"
                     type="number"
                     min="0"
-                    value={formData.elimination_chamber_wins || 0}
-                    onChange={(e) => setFormData({ ...formData, elimination_chamber_wins: parseInt(e.target.value) || 0 })}
-                    className="bg-gray-800 border-gray-700 text-white mt-1"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="onion_gauntlet_wins" className="text-white">Onion Gauntlet Wins</Label>
-                  <Input
-                    id="onion_gauntlet_wins"
-                    type="number"
-                    min="0"
-                    value={formData.onion_gauntlet_wins || 0}
-                    onChange={(e) => setFormData({ ...formData, onion_gauntlet_wins: parseInt(e.target.value) || 0 })}
+                    value={formData.onion_mania_headlines || 0}
+                    onChange={(e) => setFormData({ ...formData, onion_mania_headlines: parseInt(e.target.value) || 0 })}
                     className="bg-gray-800 border-gray-700 text-white mt-1"
                   />
                 </div>

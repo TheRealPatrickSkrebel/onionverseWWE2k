@@ -8,6 +8,9 @@ CREATE TABLE IF NOT EXISTS fighters (
     nickname VARCHAR(100),
     image_url VARCHAR(500), -- For headshot images
     
+    -- Status
+    status VARCHAR(20) DEFAULT 'active' CHECK (status IN ('active', 'retired', 'injured', 'suspended')),
+    
     -- Core Record Stats
     wins INTEGER DEFAULT 0 CHECK (wins >= 0),
     losses INTEGER DEFAULT 0 CHECK (losses >= 0),
@@ -18,16 +21,25 @@ CREATE TABLE IF NOT EXISTS fighters (
     main_event_appearances INTEGER DEFAULT 0 CHECK (main_event_appearances >= 0),
     main_event_percentage DECIMAL(5,2) DEFAULT 0.00 CHECK (main_event_percentage >= 0 AND main_event_percentage <= 100),
     
-    -- Championship Stats
+    -- Onion Championship Stats
     onion_championship_reigns INTEGER DEFAULT 0 CHECK (onion_championship_reigns >= 0),
     onion_championship_days INTEGER DEFAULT 0 CHECK (onion_championship_days >= 0),
+    onion_championship_defenses INTEGER DEFAULT 0 CHECK (onion_championship_defenses >= 0),
+    
+    -- King of the Onion Stats
+    king_of_the_onion_wins INTEGER DEFAULT 0 CHECK (king_of_the_onion_wins >= 0),
+    king_of_the_onion_defenses INTEGER DEFAULT 0 CHECK (king_of_the_onion_defenses >= 0),
+    
+    -- Double Championship Stats
+    double_championship_wins INTEGER DEFAULT 0 CHECK (double_championship_wins >= 0),
+    double_championship_defenses INTEGER DEFAULT 0 CHECK (double_championship_defenses >= 0),
+    double_championship_days INTEGER DEFAULT 0 CHECK (double_championship_days >= 0),
     
     -- Special Event Wins
     mito_briefcases INTEGER DEFAULT 0 CHECK (mito_briefcases >= 0), -- Money In The Onion
-    king_of_the_onion_wins INTEGER DEFAULT 0 CHECK (king_of_the_onion_wins >= 0),
     onion_rumble_wins INTEGER DEFAULT 0 CHECK (onion_rumble_wins >= 0),
     elimination_chamber_wins INTEGER DEFAULT 0 CHECK (elimination_chamber_wins >= 0),
-    onion_gauntlet_wins INTEGER DEFAULT 0 CHECK (onion_gauntlet_wins >= 0),
+    onion_mania_headlines INTEGER DEFAULT 0 CHECK (onion_mania_headlines >= 0),
     
     -- Metadata
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

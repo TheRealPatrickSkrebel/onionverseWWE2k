@@ -49,6 +49,9 @@ export interface Fighter {
   nickname?: string
   image_url?: string
   
+  // Status
+  status?: 'active' | 'retired' | 'injured' | 'suspended'
+  
   // Core Record Stats
   wins: number
   losses: number
@@ -59,16 +62,25 @@ export interface Fighter {
   main_event_appearances: number
   main_event_percentage: number
   
-  // Championship Stats
+  // Onion Championship Stats
   onion_championship_reigns: number
   onion_championship_days: number
+  onion_championship_defenses: number
+  
+  // King of the Onion Stats
+  king_of_the_onion_wins: number
+  king_of_the_onion_defenses: number
+  
+  // Double Championship Stats
+  double_championship_wins: number
+  double_championship_defenses: number
+  double_championship_days: number
   
   // Special Event Wins
   mito_briefcases: number // Money In The Onion
-  king_of_the_onion_wins: number
   onion_rumble_wins: number
   elimination_chamber_wins: number
-  onion_gauntlet_wins: number
+  onion_mania_headlines: number
   
   // Metadata
   created_at: string
@@ -217,16 +229,22 @@ export const fighterOperations = {
         name: fighter.name,
         nickname: fighter.nickname || null,
         image_url: fighter.image_url || null,
+        status: fighter.status || 'active',
         wins: fighter.wins ?? 0,
         losses: fighter.losses ?? 0,
         main_event_appearances: fighter.main_event_appearances ?? 0,
         onion_championship_reigns: fighter.onion_championship_reigns ?? 0,
         onion_championship_days: fighter.onion_championship_days ?? 0,
-        mito_briefcases: fighter.mito_briefcases ?? 0,
+        onion_championship_defenses: fighter.onion_championship_defenses ?? 0,
         king_of_the_onion_wins: fighter.king_of_the_onion_wins ?? 0,
+        king_of_the_onion_defenses: fighter.king_of_the_onion_defenses ?? 0,
+        double_championship_wins: fighter.double_championship_wins ?? 0,
+        double_championship_defenses: fighter.double_championship_defenses ?? 0,
+        double_championship_days: fighter.double_championship_days ?? 0,
+        mito_briefcases: fighter.mito_briefcases ?? 0,
         onion_rumble_wins: fighter.onion_rumble_wins ?? 0,
         elimination_chamber_wins: fighter.elimination_chamber_wins ?? 0,
-        onion_gauntlet_wins: fighter.onion_gauntlet_wins ?? 0,
+        onion_mania_headlines: fighter.onion_mania_headlines ?? 0,
       }
       
       const { data, error } = await supabase
@@ -266,16 +284,22 @@ export const fighterOperations = {
       if (updates.name !== undefined) validFields.name = updates.name
       if (updates.nickname !== undefined) validFields.nickname = updates.nickname || null
       if (updates.image_url !== undefined) validFields.image_url = updates.image_url || null
+      if (updates.status !== undefined) validFields.status = updates.status
       if (updates.wins !== undefined) validFields.wins = updates.wins
       if (updates.losses !== undefined) validFields.losses = updates.losses
       if (updates.main_event_appearances !== undefined) validFields.main_event_appearances = updates.main_event_appearances
       if (updates.onion_championship_reigns !== undefined) validFields.onion_championship_reigns = updates.onion_championship_reigns
       if (updates.onion_championship_days !== undefined) validFields.onion_championship_days = updates.onion_championship_days
-      if (updates.mito_briefcases !== undefined) validFields.mito_briefcases = updates.mito_briefcases
+      if (updates.onion_championship_defenses !== undefined) validFields.onion_championship_defenses = updates.onion_championship_defenses
       if (updates.king_of_the_onion_wins !== undefined) validFields.king_of_the_onion_wins = updates.king_of_the_onion_wins
+      if (updates.king_of_the_onion_defenses !== undefined) validFields.king_of_the_onion_defenses = updates.king_of_the_onion_defenses
+      if (updates.double_championship_wins !== undefined) validFields.double_championship_wins = updates.double_championship_wins
+      if (updates.double_championship_defenses !== undefined) validFields.double_championship_defenses = updates.double_championship_defenses
+      if (updates.double_championship_days !== undefined) validFields.double_championship_days = updates.double_championship_days
+      if (updates.mito_briefcases !== undefined) validFields.mito_briefcases = updates.mito_briefcases
       if (updates.onion_rumble_wins !== undefined) validFields.onion_rumble_wins = updates.onion_rumble_wins
       if (updates.elimination_chamber_wins !== undefined) validFields.elimination_chamber_wins = updates.elimination_chamber_wins
-      if (updates.onion_gauntlet_wins !== undefined) validFields.onion_gauntlet_wins = updates.onion_gauntlet_wins
+      if (updates.onion_mania_headlines !== undefined) validFields.onion_mania_headlines = updates.onion_mania_headlines
       
       const { data, error } = await supabase
         .from('fighters')
