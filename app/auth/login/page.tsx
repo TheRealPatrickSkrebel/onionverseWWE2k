@@ -12,6 +12,9 @@ import Link from "next/link"
 import { ArrowLeft, LogIn } from "lucide-react"
 import { authHelpers } from "@/lib/supabase"
 
+// Force dynamic rendering to prevent build-time errors
+export const dynamic = 'force-dynamic'
+
 export default function LoginPage() {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")

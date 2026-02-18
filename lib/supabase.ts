@@ -1,20 +1,46 @@
 import { createClient } from '@supabase/supabase-js'
 
 // Supabase configuration
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
 
-// Validate environment variables
-if (!supabaseUrl || supabaseUrl === 'your-project-url-here') {
-  throw new Error('NEXT_PUBLIC_SUPABASE_URL is not configured. Please set it in your .env.local file.')
+// Create Supabase client with fallback values to prevent build-time errors
+// Actual validation will happen when the client is used
+let supabaseClient: ReturnType<typeof createClient> | null = null
+
+function getSupabaseClient() {
+  if (supabaseClient) {
+    return supabaseClient
+  }
+
+  // Validate environment variables only when actually used (runtime)
+  if (!supabaseUrl || supabaseUrl === 'your-project-url-here' || supabaseUrl === '') {
+    throw new Error('NEXT_PUBLIC_SUPABASE_URL is not configured. Please set it in your environment variables.')
+  }
+
+  if (!supabaseAnonKey || supabaseAnonKey === 'your-anon-key-here' || supabaseAnonKey === '') {
+    throw new Error('NEXT_PUBLIC_SUPABASE_ANON_KEY is not configured. Please set it in your environment variables.')
+  }
+
+  // Validate URL format
+  try {
+    new URL(supabaseUrl)
+  } catch {
+    throw new Error('NEXT_PUBLIC_SUPABASE_URL is not a valid URL.')
+  }
+
+  supabaseClient = createClient(supabaseUrl, supabaseAnonKey)
+  return supabaseClient
 }
 
-if (!supabaseAnonKey || supabaseAnonKey === 'your-anon-key-here') {
-  throw new Error('NEXT_PUBLIC_SUPABASE_ANON_KEY is not configured. Please set it in your .env.local file.')
-}
-
-// Create and export Supabase client
-export const supabase = createClient(supabaseUrl, supabaseAnonKey)
+// Export a getter that creates the client on demand
+export const supabase = new Proxy({} as ReturnType<typeof createClient>, {
+  get(_target, prop) {
+    const client = getSupabaseClient()
+    const value = (client as any)[prop]
+    return typeof value === 'function' ? value.bind(client) : value
+  }
+})
 
 // TypeScript interfaces for database tables
 export interface Fighter {

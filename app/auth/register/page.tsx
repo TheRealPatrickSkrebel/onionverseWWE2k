@@ -12,6 +12,9 @@ import Link from "next/link"
 import { ArrowLeft, UserPlus } from "lucide-react"
 import { authHelpers } from "@/lib/supabase"
 
+// Force dynamic rendering to prevent build-time errors
+export const dynamic = 'force-dynamic'
+
 export default function RegisterPage() {
   const [formData, setFormData] = useState({
     email: "",
