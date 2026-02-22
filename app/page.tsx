@@ -6,7 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge"
 import { Trophy, Calendar, Loader2 } from "lucide-react"
 import Link from "next/link"
-import { Fighter, fighterOperations } from "@/lib/supabase"
+import { Fighter, fighterOperations, authHelpers } from "@/lib/supabase"
+import type { User } from "@supabase/supabase-js"
 
 // Force dynamic rendering to prevent build-time errors
 export const dynamic = 'force-dynamic'
@@ -14,15 +15,24 @@ export const dynamic = 'force-dynamic'
 export default function HomePage() {
   const [fighters, setFighters] = useState<Fighter[]>([])
   const [loading, setLoading] = useState(true)
+  const [user, setUser] = useState<User | null>(null)
+  const [champions, setChampions] = useState<{ onionChampion: Fighter | null; kingChampion: Fighter | null }>({ onionChampion: null, kingChampion: null })
 
   useEffect(() => {
     fetchFighters()
   }, [])
 
+  useEffect(() => {
+    fighterOperations.getCurrentChampions().then(setChampions).catch(() => setChampions({ onionChampion: null, kingChampion: null }))
+  }, [])
+
+  useEffect(() => {
+    authHelpers.getCurrentUser().then(setUser).catch(() => setUser(null))
+  }, [])
+
   const fetchFighters = async () => {
     try {
       const data = await fighterOperations.getAllFighters()
-      // Sort by wins descending
       const sorted = data.sort((a, b) => b.wins - a.wins)
       setFighters(sorted)
     } catch (error) {
@@ -31,23 +41,6 @@ export default function HomePage() {
       setLoading(false)
     }
   }
-
-  // Get current champions (fighters with most championship reigns, then most days)
-  const currentChampions = fighters
-    .filter(f => f.onion_championship_reigns > 0)
-    .sort((a, b) => {
-      if (b.onion_championship_reigns !== a.onion_championship_reigns) {
-        return b.onion_championship_reigns - a.onion_championship_reigns
-      }
-      return b.onion_championship_days - a.onion_championship_days
-    })
-    .slice(0, 2)
-    .map((fighter, index) => ({
-      name: fighter.name,
-      belt: index === 0 ? "Onion Championship" : "King of the Onion Championship",
-      date: new Date(fighter.updated_at).toLocaleDateString(),
-      image: fighter.image_url || "/placeholder.svg?height=60&width=60"
-    }))
 
   // Top 5 fighters by wins
   const topFighters = fighters
@@ -94,15 +87,33 @@ export default function HomePage() {
                   View Standings
                 </Button>
               </Link>
-              <Link href="/auth/login" className="text-white hover:text-red-400 transition-colors">
-                Login
+              <Link href="/news" className="text-white hover:text-red-400 transition-colors">
+                News
               </Link>
+              {user ? (
+                <>
+                  <Link href="/admin/dashboard" className="text-white hover:text-red-400 transition-colors">
+                    Admin
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={async () => { await authHelpers.signOut(); window.location.href = "/" }}
+                    className="text-white hover:text-red-400 transition-colors"
+                  >
+                    Logout
+                  </button>
+                </>
+              ) : (
+                <Link href="/auth/login" className="text-white hover:text-red-400 transition-colors">
+                  Login
+                </Link>
+              )}
             </nav>
           </div>
         </div>
       </header>
 
-      {/* Current Champions Section */}
+      {/* Current Champions Section - uses assigned title holders from database */}
       <section className="py-16 px-4">
         <div className="container mx-auto">
           <h3 className="text-3xl font-bold text-white mb-8 text-center">Current Champions</h3>
@@ -110,36 +121,56 @@ export default function HomePage() {
             <div className="flex justify-center items-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-red-500" />
             </div>
-          ) : currentChampions.length === 0 ? (
-            <div className="text-center text-gray-400 py-12">
-              <p>No champions yet. Check back after the first championship match!</p>
-            </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
-              {currentChampions.map((champion, index) => (
-              <Card key={index} className="bg-gradient-to-br from-gray-900/90 via-black/80 to-gray-900/90 border-2 border-yellow-500/50 shadow-lg shadow-yellow-500/20 hover:shadow-yellow-500/40 hover:scale-105 transition-all duration-300 relative overflow-hidden group">
-                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-yellow-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+              <Card className="bg-gradient-to-br from-gray-900/90 via-black/80 to-gray-900/90 border-2 border-yellow-500/50 shadow-lg shadow-yellow-500/20 hover:shadow-yellow-500/40 hover:scale-105 transition-all duration-300 relative overflow-hidden group">
+                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-yellow-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                 <CardHeader>
                   <div className="flex items-center space-x-4">
                     <img
-                      src={champion.image || "/placeholder.svg"}
-                      alt={champion.name}
+                      src={champions.onionChampion?.image_url || "/placeholder.svg"}
+                      alt={champions.onionChampion?.name ?? "Onion Champion"}
                       className="w-16 h-16 rounded-full border-2 border-yellow-500"
                     />
                     <div>
-                      <CardTitle className="text-white">{champion.name}</CardTitle>
-                      <CardDescription className="text-yellow-400">{champion.belt}</CardDescription>
+                      <CardTitle className="text-white">{champions.onionChampion?.name ?? "—"}</CardTitle>
+                      <CardDescription className="text-yellow-400">Onion Championship</CardDescription>
                     </div>
                   </div>
                 </CardHeader>
                 <CardContent>
                   <div className="flex items-center justify-between">
-                    <span className="text-gray-300">Won on {champion.date}</span>
+                    <span className="text-gray-300">
+                      {champions.onionChampion ? `Won on ${new Date(champions.onionChampion.updated_at).toLocaleDateString()}` : "No champion assigned"}
+                    </span>
                     <Trophy className="h-5 w-5 text-yellow-500" />
                   </div>
                 </CardContent>
               </Card>
-              ))}
+              <Card className="bg-gradient-to-br from-gray-900/90 via-black/80 to-gray-900/90 border-2 border-yellow-500/50 shadow-lg shadow-yellow-500/20 hover:shadow-yellow-500/40 hover:scale-105 transition-all duration-300 relative overflow-hidden group">
+                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-yellow-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                <CardHeader>
+                  <div className="flex items-center space-x-4">
+                    <img
+                      src={champions.kingChampion?.image_url || "/placeholder.svg"}
+                      alt={champions.kingChampion?.name ?? "King of the Onion"}
+                      className="w-16 h-16 rounded-full border-2 border-yellow-500"
+                    />
+                    <div>
+                      <CardTitle className="text-white">{champions.kingChampion?.name ?? "—"}</CardTitle>
+                      <CardDescription className="text-yellow-400">King of the Onion Championship</CardDescription>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-300">
+                      {champions.kingChampion ? `Won on ${new Date(champions.kingChampion.updated_at).toLocaleDateString()}` : "No champion assigned"}
+                    </span>
+                    <Trophy className="h-5 w-5 text-yellow-500" />
+                  </div>
+                </CardContent>
+              </Card>
             </div>
           )}
         </div>

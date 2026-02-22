@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { LogOut, Edit, Plus, Shield, Loader2, Trash2 } from "lucide-react"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Badge } from "@/components/ui/badge"
 import Link from "next/link"
 import { Fighter, fighterOperations, authHelpers } from "@/lib/supabase"
 
@@ -40,11 +41,38 @@ export default function AdminDashboard() {
     onion_rumble_wins: 0,
     elimination_chamber_wins: 0,
     onion_mania_headlines: 0,
+    awards: "",
+    season: undefined,
   })
   const [saving, setSaving] = useState(false)
+  const [authChecking, setAuthChecking] = useState(true)
+  const [sortBy, setSortBy] = useState<'overall' | 'season'>('overall')
+  const [currentChampions, setCurrentChampions] = useState<{ onionChampion: Fighter | null; kingChampion: Fighter | null }>({ onionChampion: null, kingChampion: null })
+  const [clearingChampions, setClearingChampions] = useState(false)
 
   useEffect(() => {
-    fetchFighters()
+    let cancelled = false
+    async function checkAuthAndLoad() {
+      try {
+        const user = await authHelpers.getCurrentUser()
+        if (cancelled) return
+        if (!user) {
+          window.location.href = "/auth/login"
+          return
+        }
+        await fetchFighters()
+        if (!cancelled) {
+          const champs = await fighterOperations.getCurrentChampions().catch(() => ({ onionChampion: null, kingChampion: null }))
+          setCurrentChampions(champs)
+        }
+      } catch {
+        if (!cancelled) window.location.href = "/auth/login"
+      } finally {
+        if (!cancelled) setAuthChecking(false)
+      }
+    }
+    checkAuthAndLoad()
+    return () => { cancelled = true }
   }, [])
 
   const fetchFighters = async () => {
@@ -82,8 +110,28 @@ export default function AdminDashboard() {
       onion_rumble_wins: fighter.onion_rumble_wins,
       elimination_chamber_wins: fighter.elimination_chamber_wins,
       onion_mania_headlines: fighter.onion_mania_headlines || 0,
+      awards: fighter.awards ?? "",
+      season: fighter.season ?? undefined,
     })
     setIsEditDialogOpen(true)
+  }
+
+  const getFighterSlug = (name: string) => name.toLowerCase().replace(/\s+/g, '-')
+
+  const handleClearAllChampions = async () => {
+    if (!confirm('Clear all current champions (Onion & King)? You can then assign new ones from fighter profiles.')) return
+    setClearingChampions(true)
+    try {
+      await fighterOperations.clearAllChampions()
+      const champs = await fighterOperations.getCurrentChampions()
+      setCurrentChampions(champs)
+      await fetchFighters()
+    } catch (e) {
+      console.error(e)
+      alert(e instanceof Error ? e.message : 'Failed to clear champions')
+    } finally {
+      setClearingChampions(false)
+    }
   }
 
   const handleCreate = () => {
@@ -108,9 +156,20 @@ export default function AdminDashboard() {
       onion_rumble_wins: 0,
       elimination_chamber_wins: 0,
       onion_mania_headlines: 0,
+      awards: "",
+      season: undefined,
     })
     setIsCreateDialogOpen(true)
   }
+
+  const sortedFighters = [...fighters].sort((a, b) => {
+    if (sortBy === 'season') {
+      const sa = a.season ?? 0
+      const sb = b.season ?? 0
+      if (sb !== sa) return sb - sa
+    }
+    return (b.wins ?? 0) - (a.wins ?? 0)
+  })
 
   const handleSave = async () => {
     try {
@@ -160,12 +219,12 @@ export default function AdminDashboard() {
     }
   }
 
-  if (loading) {
+  if (authChecking || loading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-red-900 via-black to-blue-900 flex items-center justify-center">
         <div className="text-center">
           <Loader2 className="h-8 w-8 animate-spin text-red-500 mx-auto mb-4" />
-          <p className="text-white">Loading dashboard...</p>
+          <p className="text-white">{authChecking ? 'Checking sign-in...' : 'Loading dashboard...'}</p>
         </div>
       </div>
     )
@@ -189,6 +248,9 @@ export default function AdminDashboard() {
             <div className="flex items-center space-x-4">
               <Link href="/" className="text-white hover:text-red-400 transition-colors">
                 View Site
+              </Link>
+              <Link href="/admin/news" className="text-white hover:text-red-400 transition-colors">
+                News
               </Link>
               <Button onClick={handleLogout} variant="outline" className="border-red-500 text-red-400 hover:bg-red-500 hover:text-white">
                 <LogOut className="mr-2 h-4 w-4" />
@@ -253,11 +315,63 @@ export default function AdminDashboard() {
           </Card>
         </div>
 
+        {/* Current Champions */}
+        <Card className="bg-black/50 border-yellow-800/50 mb-6">
+          <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
+            <div>
+              <CardTitle className="text-white text-sm">Current Title Holders</CardTitle>
+              <CardDescription className="text-gray-400 text-xs">Set on fighter profile: open fighter → Set as Champion</CardDescription>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-red-500 text-red-400 hover:bg-red-500/20"
+              disabled={clearingChampions}
+              onClick={handleClearAllChampions}
+            >
+              {clearingChampions ? 'Clearing...' : 'Clear all champions'}
+            </Button>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-4">
+            {currentChampions.onionChampion ? (
+              <div className="flex items-center gap-2">
+                <Badge className="bg-yellow-600 text-white">Onion Champion</Badge>
+                <Link href={`/fighters/${getFighterSlug(currentChampions.onionChampion.name)}`} className="text-yellow-400 hover:text-yellow-300">
+                  {currentChampions.onionChampion.name}
+                </Link>
+              </div>
+            ) : (
+              <span className="text-gray-500 text-sm">No Onion Champion</span>
+            )}
+            {currentChampions.kingChampion ? (
+              <div className="flex items-center gap-2">
+                <Badge className="bg-amber-700 text-white">King of the Onion</Badge>
+                <Link href={`/fighters/${getFighterSlug(currentChampions.kingChampion.name)}`} className="text-amber-400 hover:text-amber-300">
+                  {currentChampions.kingChampion.name}
+                </Link>
+              </div>
+            ) : (
+              <span className="text-gray-500 text-sm">No King of the Onion</span>
+            )}
+          </CardContent>
+        </Card>
+
         {/* Fighters Table */}
         <Card className="bg-black/50 border-red-800/30">
-          <CardHeader>
-            <CardTitle className="text-white">All Fighters</CardTitle>
-            <CardDescription className="text-gray-400">Click edit to update fighter stats</CardDescription>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <div>
+              <CardTitle className="text-white">All Fighters</CardTitle>
+              <CardDescription className="text-gray-400">Click edit to update fighter stats. Sort by season or overall.</CardDescription>
+            </div>
+            <Select value={sortBy} onValueChange={(v) => setSortBy(v as 'overall' | 'season')}>
+              <SelectTrigger className="w-[140px] bg-gray-800 border-gray-700 text-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="bg-gray-800 border-gray-700">
+                <SelectItem value="overall">Overall</SelectItem>
+                <SelectItem value="season">By Season</SelectItem>
+              </SelectContent>
+            </Select>
           </CardHeader>
           <CardContent>
             <div className="overflow-x-auto -mx-4 px-4">
@@ -265,6 +379,7 @@ export default function AdminDashboard() {
                 <TableHeader>
                   <TableRow className="border-red-800/30">
                     <TableHead className="text-white">Name</TableHead>
+                    <TableHead className="text-white">Season</TableHead>
                     <TableHead className="text-white">Wins</TableHead>
                     <TableHead className="text-white">Losses</TableHead>
                     <TableHead className="text-white">Win %</TableHead>
@@ -274,14 +389,14 @@ export default function AdminDashboard() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {fighters.length === 0 ? (
+                  {sortedFighters.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center text-gray-400 py-8">
+                      <TableCell colSpan={8} className="text-center text-gray-400 py-8">
                         No fighters found. Click "Add Fighter" to create one.
                       </TableCell>
                     </TableRow>
                   ) : (
-                    fighters.map((fighter) => (
+                    sortedFighters.map((fighter) => (
                       <TableRow key={fighter.id} className="border-red-800/30">
                         <TableCell className="text-white font-semibold">
                           <div className="flex items-center space-x-2">
@@ -290,12 +405,16 @@ export default function AdminDashboard() {
                               <span className="text-gray-400 text-sm">"{fighter.nickname}"</span>
                             )}
                             {fighter.status && fighter.status !== 'active' && (
-                              <Badge variant="outline" className="text-xs">
+                              <Badge variant="outline" className="text-xs text-white border-gray-500 bg-gray-700/80 capitalize">
                                 {fighter.status}
                               </Badge>
                             )}
+                            {(fighter.is_current_onion_champion || fighter.is_current_king_champion) && (
+                              <span className="text-yellow-400 text-xs">👑</span>
+                            )}
                           </div>
                         </TableCell>
+                        <TableCell className="text-gray-400">{fighter.season ?? '—'}</TableCell>
                         <TableCell className="text-green-400">{fighter.wins}</TableCell>
                         <TableCell className="text-red-400">{fighter.losses}</TableCell>
                         <TableCell className="text-white">{fighter.win_percentage.toFixed(1)}%</TableCell>
@@ -397,6 +516,30 @@ export default function AdminDashboard() {
                   onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
                   className="bg-gray-800 border-gray-700 text-white mt-1"
                   placeholder="https://example.com/image.jpg"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-4">
+              <div>
+                <Label htmlFor="awards" className="text-white">Awards / Notes</Label>
+                <textarea
+                  id="awards"
+                  value={formData.awards ?? ""}
+                  onChange={(e) => setFormData({ ...formData, awards: e.target.value })}
+                  className="w-full min-h-[80px] rounded-md border border-gray-700 bg-gray-800 text-white mt-1 px-3 py-2 text-sm"
+                  placeholder="e.g. Season 1 MVP, Fighter of the Year"
+                />
+              </div>
+              <div>
+                <Label htmlFor="season" className="text-white">Season (optional)</Label>
+                <Input
+                  id="season"
+                  type="number"
+                  min="1"
+                  value={formData.season ?? ""}
+                  onChange={(e) => setFormData({ ...formData, season: e.target.value ? parseInt(e.target.value) : undefined })}
+                  className="bg-gray-800 border-gray-700 text-white mt-1"
+                  placeholder="1, 2, 3..."
                 />
               </div>
             </div>

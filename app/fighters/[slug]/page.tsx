@@ -1,29 +1,40 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { use, useState, useEffect } from "react"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
-import { Trophy, ArrowLeft, TrendingUp } from "lucide-react"
+import { Trophy, ArrowLeft, TrendingUp, Shield, Award } from "lucide-react"
 import Link from "next/link"
-import { Fighter, fighterOperations } from "@/lib/supabase"
+import { Fighter, fighterOperations, authHelpers } from "@/lib/supabase"
 
 // Force dynamic rendering to prevent build-time errors
 export const dynamic = 'force-dynamic'
 
-export default function FighterProfilePage({ params }: { params: { slug: string } }) {
+export default function FighterProfilePage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = use(params)
   const [fighter, setFighter] = useState<Fighter | null>(null)
   const [loading, setLoading] = useState(true)
+  const [canEdit, setCanEdit] = useState(false) // any logged-in user can set champions & awards
+  const [championLoading, setChampionLoading] = useState<string | null>(null)
+  const [awardsDraft, setAwardsDraft] = useState("")
+  const [savingAwards, setSavingAwards] = useState(false)
+  const [editingAwards, setEditingAwards] = useState(false)
 
   useEffect(() => {
     fetchFighter()
-  }, [params.slug])
+  }, [slug])
+
+  useEffect(() => {
+    authHelpers.getCurrentUser().then((u) => setCanEdit(!!u)).catch(() => setCanEdit(false))
+  }, [])
 
   const fetchFighter = async () => {
     try {
       setLoading(true)
       // Convert slug back to name (e.g., "thunder-strike" -> "Thunder Strike")
-      const name = params.slug
+      const name = slug
         .split('-')
         .map(word => word.charAt(0).toUpperCase() + word.slice(1))
         .join(' ')
@@ -62,6 +73,51 @@ export default function FighterProfilePage({ params }: { params: { slug: string 
 
   const winRate = fighter.win_percentage || 0
   const totalMatches = fighter.total_fights || 0
+
+  const handleSetChampion = async (title: 'onion' | 'king') => {
+    if (!fighter?.id) return
+    setChampionLoading(title)
+    try {
+      await fighterOperations.setCurrentChampion(fighter.id, title)
+      await fetchFighter()
+    } catch (e) {
+      console.error(e)
+    } finally {
+      setChampionLoading(null)
+    }
+  }
+
+  const handleUnsetChampion = async (title: 'onion' | 'king') => {
+    if (!fighter?.id) return
+    setChampionLoading(title)
+    try {
+      await fighterOperations.unsetChampion(fighter.id, title)
+      await fetchFighter()
+    } catch (e) {
+      console.error(e)
+    } finally {
+      setChampionLoading(null)
+    }
+  }
+
+  const handleSaveAwards = async () => {
+    if (!fighter?.id) return
+    setSavingAwards(true)
+    try {
+      await fighterOperations.updateFighter(fighter.id, { awards: awardsDraft.trim() || null })
+      setFighter((prev) => (prev ? { ...prev, awards: awardsDraft.trim() || undefined } : null))
+      setEditingAwards(false)
+    } catch (e) {
+      console.error(e)
+    } finally {
+      setSavingAwards(false)
+    }
+  }
+
+  const startEditingAwards = () => {
+    setAwardsDraft(fighter?.awards ?? "")
+    setEditingAwards(true)
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-red-900 via-black to-blue-900">
@@ -107,17 +163,115 @@ export default function FighterProfilePage({ params }: { params: { slug: string 
                   {fighter.nickname && (
                     <Badge className="bg-red-600 text-white">"{fighter.nickname}"</Badge>
                   )}
+                  {fighter.is_current_onion_champion && (
+                    <Badge className="bg-yellow-600 text-white border-yellow-400">Onion Champion</Badge>
+                  )}
+                  {fighter.is_current_king_champion && (
+                    <Badge className="bg-amber-700 text-white border-amber-500">King of the Onion</Badge>
+                  )}
                 </div>
-                <div className="flex items-center space-x-6 text-sm text-gray-400 mt-2">
+                <div className="flex flex-wrap items-center gap-4 text-sm text-gray-400 mt-2">
                   {fighter.onion_championship_reigns > 0 && (
                     <span className="text-yellow-400">🏆 {fighter.onion_championship_reigns} Championship Reigns</span>
                   )}
                   {fighter.main_event_appearances > 0 && (
                     <span>⭐ {fighter.main_event_appearances} Main Events</span>
                   )}
+                  {fighter.season != null && (
+                    <span>Season {fighter.season}</span>
+                  )}
                 </div>
+                {!canEdit && (
+                  <p className="text-gray-500 text-sm mt-4">Log in to set current champions and edit awards.</p>
+                )}
+                {canEdit && (
+                  <div className="flex flex-wrap gap-2 mt-4">
+                    {fighter.is_current_onion_champion ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-red-500/60 text-red-400 hover:bg-red-500/20"
+                        disabled={!!championLoading}
+                        onClick={() => handleUnsetChampion('onion')}
+                      >
+                        Remove Onion Championship
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-yellow-500 text-yellow-400 hover:bg-yellow-500/20"
+                        disabled={!!championLoading}
+                        onClick={() => handleSetChampion('onion')}
+                      >
+                        <Shield className="mr-1 h-4 w-4" />
+                        Set as Onion Champion
+                      </Button>
+                    )}
+                    {fighter.is_current_king_champion ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-red-500/60 text-red-400 hover:bg-red-500/20"
+                        disabled={!!championLoading}
+                        onClick={() => handleUnsetChampion('king')}
+                      >
+                        Remove King of the Onion
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-amber-500 text-amber-400 hover:bg-amber-500/20"
+                        disabled={!!championLoading}
+                        onClick={() => handleSetChampion('king')}
+                      >
+                        <Shield className="mr-1 h-4 w-4" />
+                        Set as King of the Onion
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
+          </CardContent>
+        </Card>
+
+        {/* Awards & Notes */}
+        <Card className="bg-black/50 border-yellow-800/30 mb-6">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <CardTitle className="text-white flex items-center">
+              <Award className="mr-2 h-5 w-5 text-yellow-500" />
+              Awards & Notes
+            </CardTitle>
+            {canEdit && !editingAwards && (
+              <Button size="sm" variant="outline" className="border-yellow-500 text-yellow-400 hover:bg-yellow-500/20" onClick={startEditingAwards}>
+                {fighter.awards ? "Edit" : "Add awards"}
+              </Button>
+            )}
+          </CardHeader>
+          <CardContent>
+            {canEdit && editingAwards ? (
+              <div className="space-y-3">
+                <textarea
+                  value={awardsDraft}
+                  onChange={(e) => setAwardsDraft(e.target.value)}
+                  placeholder={"e.g. Season 1 MVP\nOnion Championship\nKing of the Onion"}
+                  className="w-full min-h-[120px] rounded-md border border-gray-700 bg-gray-800 text-white px-3 py-2 text-sm placeholder:text-gray-500"
+                  disabled={savingAwards}
+                />
+                <div className="flex gap-2">
+                  <Button size="sm" className="bg-yellow-600 hover:bg-yellow-700" onClick={handleSaveAwards} disabled={savingAwards}>
+                    {savingAwards ? "Saving..." : "Save"}
+                  </Button>
+                  <Button size="sm" variant="outline" className="border-gray-500" onClick={() => { setEditingAwards(false); setAwardsDraft(fighter?.awards ?? ""); }} disabled={savingAwards}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <p className="text-gray-300 whitespace-pre-wrap">{fighter.awards || "No awards yet."}</p>
+            )}
           </CardContent>
         </Card>
 
@@ -201,8 +355,8 @@ export default function FighterProfilePage({ params }: { params: { slug: string 
                   <div className="text-lg font-bold text-white">{fighter.elimination_chamber_wins}</div>
                 </div>
                 <div>
-                  <div className="text-xs text-gray-400 mb-1">Onion Gauntlet Wins</div>
-                  <div className="text-lg font-bold text-white">{fighter.onion_gauntlet_wins}</div>
+                  <div className="text-xs text-gray-400 mb-1">OnionMania Headlines</div>
+                  <div className="text-lg font-bold text-white">{fighter.onion_mania_headlines}</div>
                 </div>
               </div>
             </CardContent>

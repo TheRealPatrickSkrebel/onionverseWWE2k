@@ -1,11 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 
-// Supabase configuration
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || ''
-
-// Create Supabase client with fallback values to prevent build-time errors
-// Actual validation will happen when the client is used
+// Create Supabase client on demand so we always read env at runtime (avoids stale client bundle)
 let supabaseClient: ReturnType<typeof createClient> | null = null
 
 function getSupabaseClient() {
@@ -13,23 +8,36 @@ function getSupabaseClient() {
     return supabaseClient
   }
 
-  // Validate environment variables only when actually used (runtime)
-  if (!supabaseUrl || supabaseUrl === 'your-project-url-here' || supabaseUrl === '') {
+  const rawUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').trim()
+  const rawKey = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '').trim()
+
+  // Normalize URL: remove trailing slash (can cause "Failed to fetch" with some requests)
+  const supabaseUrl = rawUrl.replace(/\/+$/, '')
+  const supabaseAnonKey = rawKey
+
+  if (!supabaseUrl || supabaseUrl === 'your-project-url-here') {
     throw new Error('NEXT_PUBLIC_SUPABASE_URL is not configured. Please set it in your environment variables.')
   }
 
-  if (!supabaseAnonKey || supabaseAnonKey === 'your-anon-key-here' || supabaseAnonKey === '') {
+  if (!supabaseAnonKey || supabaseAnonKey === 'your-anon-key-here') {
     throw new Error('NEXT_PUBLIC_SUPABASE_ANON_KEY is not configured. Please set it in your environment variables.')
   }
 
-  // Validate URL format
   try {
-    new URL(supabaseUrl)
+    const parsed = new URL(supabaseUrl)
+    if (!parsed.protocol.startsWith('http')) {
+      throw new Error('URL must use http or https')
+    }
   } catch {
     throw new Error('NEXT_PUBLIC_SUPABASE_URL is not a valid URL.')
   }
 
-  supabaseClient = createClient(supabaseUrl, supabaseAnonKey)
+  supabaseClient = createClient(supabaseUrl, supabaseAnonKey, {
+    auth: { persistSession: true },
+    ...(typeof fetch !== 'undefined' && {
+      global: { fetch },
+    }),
+  })
   return supabaseClient
 }
 
@@ -82,7 +90,26 @@ export interface Fighter {
   elimination_chamber_wins: number
   onion_mania_headlines: number
   
+  // Current title holder (only one per title app-wide)
+  is_current_onion_champion?: boolean
+  is_current_king_champion?: boolean
+  
+  // Awards / notes (e.g. "Season 1 MVP")
+  awards?: string | null
+  
+  // Season number for filtering (e.g. 1, 2)
+  season?: number | null
+  
   // Metadata
+  created_at: string
+  updated_at: string
+}
+
+export interface NewsItem {
+  id: number
+  title: string
+  body: string | null
+  type: string
   created_at: string
   updated_at: string
 }
@@ -245,6 +272,8 @@ export const fighterOperations = {
         onion_rumble_wins: fighter.onion_rumble_wins ?? 0,
         elimination_chamber_wins: fighter.elimination_chamber_wins ?? 0,
         onion_mania_headlines: fighter.onion_mania_headlines ?? 0,
+        awards: fighter.awards ?? null,
+        season: fighter.season ?? null,
       }
       
       const { data, error } = await supabase
@@ -300,6 +329,10 @@ export const fighterOperations = {
       if (updates.onion_rumble_wins !== undefined) validFields.onion_rumble_wins = updates.onion_rumble_wins
       if (updates.elimination_chamber_wins !== undefined) validFields.elimination_chamber_wins = updates.elimination_chamber_wins
       if (updates.onion_mania_headlines !== undefined) validFields.onion_mania_headlines = updates.onion_mania_headlines
+      if (updates.is_current_onion_champion !== undefined) validFields.is_current_onion_champion = updates.is_current_onion_champion
+      if (updates.is_current_king_champion !== undefined) validFields.is_current_king_champion = updates.is_current_king_champion
+      if (updates.awards !== undefined) validFields.awards = updates.awards
+      if (updates.season !== undefined) validFields.season = updates.season
       
       const { data, error } = await supabase
         .from('fighters')
@@ -347,7 +380,97 @@ export const fighterOperations = {
       }
       throw new Error('Unknown error occurred while deleting fighter')
     }
-  }
+  },
+
+  /** Set the current Onion Champion or King of the Onion. Unsets the previous holder. */
+  async setCurrentChampion(fighterId: number, title: 'onion' | 'king'): Promise<Fighter> {
+    const col = title === 'onion' ? 'is_current_onion_champion' : 'is_current_king_champion'
+    const { error: clearError } = await supabase
+      .from('fighters')
+      .update({ [col]: false })
+      .neq('id', 0) // clear all
+    if (clearError) {
+      console.error('Supabase error clearing champion:', clearError)
+      throw new Error(`Failed to clear current champion: ${clearError.message}`)
+    }
+    const { data, error } = await supabase
+      .from('fighters')
+      .update({ [col]: true })
+      .eq('id', fighterId)
+      .select()
+      .single()
+    if (error) throw new Error(`Failed to set champion: ${error.message}`)
+    return data as Fighter
+  },
+
+  /** Unassign a title from this fighter (they stop being current champion). */
+  async unsetChampion(fighterId: number, title: 'onion' | 'king'): Promise<Fighter> {
+    const col = title === 'onion' ? 'is_current_onion_champion' : 'is_current_king_champion'
+    const { data, error } = await supabase
+      .from('fighters')
+      .update({ [col]: false })
+      .eq('id', fighterId)
+      .select()
+      .single()
+    if (error) throw new Error(`Failed to unset champion: ${error.message}`)
+    return data as Fighter
+  },
+
+  /** Get current Onion Champion and King of the Onion (each null if none). */
+  async getCurrentChampions(): Promise<{ onionChampion: Fighter | null; kingChampion: Fighter | null }> {
+    const { data: fighters } = await supabase
+      .from('fighters')
+      .select('*')
+      .or('is_current_onion_champion.eq.true,is_current_king_champion.eq.true')
+    const list = (fighters ?? []) as Fighter[]
+    const onionChampion = list.find(f => f.is_current_onion_champion === true) ?? null
+    const kingChampion = list.find(f => f.is_current_king_champion === true) ?? null
+    return { onionChampion, kingChampion }
+  },
+
+  /** Clear all current champion assignments (Onion and King). Use to start fresh. */
+  async clearAllChampions(): Promise<void> {
+    const { error } = await supabase
+      .from('fighters')
+      .update({ is_current_onion_champion: false, is_current_king_champion: false })
+      .gte('id', 0)
+    if (error) throw new Error(`Failed to clear champions: ${error.message}`)
+  },
+}
+
+// News feed operations
+export const newsOperations = {
+  async getAllNews(): Promise<NewsItem[]> {
+    const { data, error } = await supabase
+      .from('news')
+      .select('*')
+      .order('created_at', { ascending: false })
+    if (error) throw new Error(`Failed to fetch news: ${error.message}`)
+    return (data ?? []) as NewsItem[]
+  },
+  async createNews(item: { title: string; body?: string; type?: string }): Promise<NewsItem> {
+    const { data, error } = await supabase
+      .from('news')
+      .insert([{ title: item.title, body: item.body ?? null, type: item.type ?? 'milestone' }])
+      .select()
+      .single()
+    if (error) throw new Error(`Failed to create news: ${error.message}`)
+    return data as NewsItem
+  },
+  async updateNews(id: number, updates: Partial<NewsItem>): Promise<NewsItem> {
+    const { data, error } = await supabase
+      .from('news')
+      .update({ ...updates, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .select()
+      .single()
+    if (error) throw new Error(`Failed to update news: ${error.message}`)
+    return data as NewsItem
+  },
+  async deleteNews(id: number): Promise<void> {
+    const { error } = await supabase.from('news').delete().eq('id', id)
+    if (error) throw new Error(`Failed to delete news: ${error.message}`)
+  },
 }
 
 // Authentication helpers

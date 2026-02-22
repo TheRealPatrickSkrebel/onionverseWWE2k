@@ -6,7 +6,8 @@ import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Trophy, TrendingUp, TrendingDown, Minus, ArrowLeft, Loader2 } from "lucide-react"
 import Link from "next/link"
-import { Fighter, fighterOperations } from "@/lib/supabase"
+import { Fighter, fighterOperations, authHelpers } from "@/lib/supabase"
+import type { User } from "@supabase/supabase-js"
 
 // Force dynamic rendering to prevent build-time errors
 export const dynamic = 'force-dynamic'
@@ -14,26 +15,48 @@ export const dynamic = 'force-dynamic'
 export default function StandingsPage() {
   const [fighters, setFighters] = useState<Fighter[]>([])
   const [loading, setLoading] = useState(true)
+  const [user, setUser] = useState<User | null>(null)
+  const [sortBy, setSortBy] = useState<'overall' | 'season'>('overall')
+  const [listView, setListView] = useState<'active' | 'all'>('active')
+  const [champions, setChampions] = useState<{ onionChampion: Fighter | null; kingChampion: Fighter | null }>({ onionChampion: null, kingChampion: null })
 
   useEffect(() => {
     fetchFighters()
   }, [])
 
+  useEffect(() => {
+    authHelpers.getCurrentUser().then(setUser).catch(() => setUser(null))
+  }, [])
+
+  useEffect(() => {
+    fighterOperations.getCurrentChampions().then(setChampions).catch(() => setChampions({ onionChampion: null, kingChampion: null }))
+  }, [])
+
   const fetchFighters = async () => {
     try {
       const data = await fighterOperations.getAllFighters()
-      // Sort by wins descending, then by win percentage
-      const sorted = data.sort((a, b) => {
-        if (b.wins !== a.wins) return b.wins - a.wins
-        return b.win_percentage - a.win_percentage
-      })
-      setFighters(sorted)
+      setFighters(data)
     } catch (error) {
       console.error('Error fetching fighters:', error)
     } finally {
       setLoading(false)
     }
   }
+
+  const activeFighters = fighters.filter((f) => f.status === 'active' || f.status == null)
+  const sortFighters = (list: Fighter[]) =>
+    [...list].sort((a, b) => {
+      if (sortBy === 'season') {
+        const sa = a.season ?? 0
+        const sb = b.season ?? 0
+        if (sb !== sa) return sb - sa
+      }
+      if (b.wins !== a.wins) return b.wins - a.wins
+      return b.win_percentage - a.win_percentage
+    })
+  const sortedActiveFighters = sortFighters(activeFighters)
+  const sortedAllFighters = sortFighters(fighters)
+  const displayedFighters = listView === 'active' ? sortedActiveFighters : sortedAllFighters
 
   const getRankBadgeColor = (rank: number) => {
     if (rank === 1) return "bg-yellow-600"
@@ -46,8 +69,8 @@ export default function StandingsPage() {
     return name.toLowerCase().replace(/\s+/g, '-')
   }
 
-  const avgWinRate = fighters.length > 0
-    ? Math.round(fighters.reduce((acc, f) => acc + f.win_percentage, 0) / fighters.length)
+  const avgWinRate = activeFighters.length > 0
+    ? Math.round(activeFighters.reduce((acc, f) => acc + f.win_percentage, 0) / activeFighters.length)
     : 0
 
   return (
@@ -71,9 +94,27 @@ export default function StandingsPage() {
               <Link href="/belts" className="text-white hover:text-red-400 transition-colors">
                 Championships
               </Link>
-              <Link href="/auth/login" className="text-white hover:text-red-400 transition-colors">
-                Login
+              <Link href="/news" className="text-white hover:text-red-400 transition-colors">
+                News
               </Link>
+              {user ? (
+                <>
+                  <Link href="/admin/dashboard" className="text-white hover:text-red-400 transition-colors">
+                    Admin
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={async () => { await authHelpers.signOut(); window.location.href = "/" }}
+                    className="text-white hover:text-red-400 transition-colors"
+                  >
+                    Logout
+                  </button>
+                </>
+              ) : (
+                <Link href="/auth/login" className="text-white hover:text-red-400 transition-colors">
+                  Login
+                </Link>
+              )}
             </nav>
           </div>
         </div>
@@ -85,35 +126,90 @@ export default function StandingsPage() {
             <ArrowLeft className="mr-2 h-4 w-4" />
             Back to Home
           </Link>
-          <h1 className="text-4xl font-bold text-white mb-2">League Standings</h1>
-          <p className="text-gray-400">Current rankings for all fighters</p>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h1 className="text-4xl font-bold text-white mb-2">League Standings</h1>
+              <p className="text-gray-400">
+                {listView === 'active' ? 'Active fighters only' : 'All fighters'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={listView}
+                onChange={(e) => setListView(e.target.value as 'active' | 'all')}
+                className="rounded-md border border-gray-700 bg-gray-800 text-white px-3 py-2"
+              >
+                <option value="active">Active fighters</option>
+                <option value="all">All fighters</option>
+              </select>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'overall' | 'season')}
+                className="rounded-md border border-gray-700 bg-gray-800 text-white px-3 py-2"
+              >
+                <option value="overall">Sort: Overall</option>
+                <option value="season">Sort: By Season</option>
+              </select>
+            </div>
+          </div>
         </div>
+
+        {/* Current Title Holders */}
+        {(champions.onionChampion || champions.kingChampion) && (
+          <Card className="bg-black/50 border-yellow-800/50 mb-6">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-white text-lg">Current Champions</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-6">
+              {champions.onionChampion && (
+                <div>
+                  <Badge className="bg-yellow-600 text-white mb-1">Onion Champion</Badge>
+                  <div>
+                    <Link href={`/fighters/${getFighterSlug(champions.onionChampion.name)}`} className="text-yellow-400 hover:text-yellow-300 font-semibold">
+                      {champions.onionChampion.name}
+                    </Link>
+                  </div>
+                </div>
+              )}
+              {champions.kingChampion && (
+                <div>
+                  <Badge className="bg-amber-700 text-white mb-1">King of the Onion</Badge>
+                  <div>
+                    <Link href={`/fighters/${getFighterSlug(champions.kingChampion.name)}`} className="text-amber-400 hover:text-amber-300 font-semibold">
+                      {champions.kingChampion.name}
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         {/* League Stats */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           <Card className="bg-red-900/20 border-red-800/30">
             <CardHeader>
               <CardTitle className="text-red-400">Active Fighters</CardTitle>
-              <CardDescription className="text-gray-400">Total competitors</CardDescription>
+              <CardDescription className="text-gray-400">Currently competing</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="text-3xl font-bold text-white">{activeFighters.length}</div>
+            </CardContent>
+          </Card>
+
+          <Card className="bg-blue-900/20 border-blue-800/30">
+            <CardHeader>
+              <CardTitle className="text-blue-400">All Fighters</CardTitle>
+              <CardDescription className="text-gray-400">Including retired / inactive</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-bold text-white">{fighters.length}</div>
             </CardContent>
           </Card>
 
-          <Card className="bg-blue-900/20 border-blue-800/30">
-            <CardHeader>
-              <CardTitle className="text-blue-400">Current Champion</CardTitle>
-              <CardDescription className="text-gray-400">Top ranked fighter</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="text-xl font-bold text-yellow-400">{fighters[0]?.name || "N/A"}</div>
-            </CardContent>
-          </Card>
-
           <Card className="bg-yellow-900/20 border-yellow-800/30">
             <CardHeader>
-              <CardTitle className="text-yellow-400">Avg Win Rate</CardTitle>
+              <CardTitle className="text-yellow-400">Avg Win Rate (Active)</CardTitle>
               <CardDescription className="text-gray-400">League average</CardDescription>
             </CardHeader>
             <CardContent>
@@ -122,18 +218,22 @@ export default function StandingsPage() {
           </Card>
         </div>
 
-        {/* All Fighters Standings */}
+        {/* Standings list */}
         {loading ? (
           <div className="flex justify-center items-center py-12">
             <Loader2 className="h-8 w-8 animate-spin text-red-500" />
           </div>
-        ) : fighters.length === 0 ? (
+        ) : displayedFighters.length === 0 ? (
           <div className="text-center text-gray-400 py-12">
-            <p>No fighters yet. Add fighters in the admin dashboard!</p>
+            <p>
+              {listView === 'active'
+                ? 'No active fighters. Switch to "All fighters" or add fighters in the admin dashboard.'
+                : 'No fighters yet. Add fighters in the admin dashboard!'}
+            </p>
           </div>
         ) : (
           <div className="space-y-4">
-            {fighters.map((fighter, index) => (
+            {displayedFighters.map((fighter, index) => (
               <Link key={fighter.id} href={`/fighters/${getFighterSlug(fighter.name)}`}>
                 <Card className="bg-black/50 border-red-800/30 hover:border-red-600/50 transition-colors cursor-pointer">
                   <CardContent className="p-6">
@@ -154,6 +254,11 @@ export default function StandingsPage() {
                           <h3 className="text-xl font-bold text-white">{fighter.name}</h3>
                           {fighter.nickname && (
                             <p className="text-gray-400 text-sm">"{fighter.nickname}"</p>
+                          )}
+                          {fighter.status && fighter.status !== 'active' && (
+                            <Badge variant="outline" className="text-xs text-white border-gray-500 bg-gray-700/80 capitalize mt-1">
+                              {fighter.status}
+                            </Badge>
                           )}
                         </div>
                       </div>
