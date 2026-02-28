@@ -252,6 +252,9 @@ export default function AdminDashboard() {
               <Link href="/admin/news" className="text-white hover:text-red-400 transition-colors">
                 News
               </Link>
+              <Link href="/admin/season-stats" className="text-white hover:text-red-400 transition-colors">
+                Season Stats
+              </Link>
               <Button onClick={handleLogout} variant="outline" className="border-red-500 text-red-400 hover:bg-red-500 hover:text-white">
                 <LogOut className="mr-2 h-4 w-4" />
                 Logout

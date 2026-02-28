@@ -89,6 +89,7 @@ export interface Fighter {
   onion_rumble_wins: number
   elimination_chamber_wins: number
   onion_mania_headlines: number
+  night_of_champion_wins?: number // Night of the Champion wins (+15 pts each)
   
   // Current title holder (only one per title app-wide)
   is_current_onion_champion?: boolean
@@ -112,6 +113,86 @@ export interface NewsItem {
   type: string
   created_at: string
   updated_at: string
+}
+
+/** Per-season stats for a fighter (one row per fighter per season). */
+export interface FighterSeasonStats {
+  id: number
+  fighter_id: number
+  season: number
+  wins: number
+  losses: number
+  main_event_appearances: number
+  onion_championship_reigns: number
+  onion_championship_days: number
+  onion_championship_defenses: number
+  king_of_the_onion_wins: number
+  king_of_the_onion_defenses: number
+  double_championship_wins: number
+  double_championship_defenses: number
+  double_championship_days: number
+  mito_briefcases: number
+  onion_rumble_wins: number
+  elimination_chamber_wins: number
+  night_of_champion_wins: number
+  onion_mania_headlines: number
+  created_at: string
+  updated_at: string
+}
+
+/** Onion points system: compute standings points from any stats object. */
+export function computeOnionPoints(stats: {
+  wins?: number
+  losses?: number
+  main_event_appearances?: number
+  onion_championship_reigns?: number
+  onion_championship_days?: number
+  onion_championship_defenses?: number
+  king_of_the_onion_wins?: number
+  king_of_the_onion_defenses?: number
+  double_championship_wins?: number
+  double_championship_defenses?: number
+  double_championship_days?: number
+  mito_briefcases?: number
+  onion_rumble_wins?: number
+  elimination_chamber_wins?: number
+  night_of_champion_wins?: number
+  onion_mania_headlines?: number
+}): number {
+  const w = stats.wins ?? 0
+  const l = stats.losses ?? 0
+  const me = stats.main_event_appearances ?? 0
+  const ocReigns = stats.onion_championship_reigns ?? 0
+  const ocDays = stats.onion_championship_days ?? 0
+  const ocDef = stats.onion_championship_defenses ?? 0
+  const kotWins = stats.king_of_the_onion_wins ?? 0
+  const kotDef = stats.king_of_the_onion_defenses ?? 0
+  const dcWins = stats.double_championship_wins ?? 0
+  const dcDef = stats.double_championship_defenses ?? 0
+  const dcDays = stats.double_championship_days ?? 0
+  const mito = stats.mito_briefcases ?? 0
+  const rumble = stats.onion_rumble_wins ?? 0
+  const chamber = stats.elimination_chamber_wins ?? 0
+  const nightChamp = stats.night_of_champion_wins ?? 0
+  const mania = stats.onion_mania_headlines ?? 0
+  return (
+    w * 2 -
+    l * 1 +
+    me * 1 +
+    ocReigns * 25 +
+    ocDef * 10 +
+    ocDays * 0.1 +
+    kotWins * 20 +
+    kotDef * 10 +
+    dcWins * 35 +
+    dcDef * 15 +
+    dcDays * 0.2 +
+    mito * 15 +
+    rumble * 15 +
+    chamber * 15 +
+    nightChamp * 15 +
+    mania * 30
+  )
 }
 
 export interface Organization {
@@ -435,6 +516,122 @@ export const fighterOperations = {
       .update({ is_current_onion_champion: false, is_current_king_champion: false })
       .gte('id', 0)
     if (error) throw new Error(`Failed to clear champions: ${error.message}`)
+  },
+}
+
+/** Standings row: fighter + computed Onion points + rank. When viewing a season, includes that season's stats. */
+export interface StandingsRow {
+  fighter: Fighter
+  points: number
+  rank: number
+  /** When viewing by season, the stats used for points (and for wins/losses display). */
+  seasonStats?: FighterSeasonStats | null
+}
+
+// Standings (Onion points system) and season stats
+export const standingsOperations = {
+  /** List season numbers that have stats (e.g. [1, 2, 3]). Returns at least [1] if table exists but empty. */
+  async getSeasons(): Promise<number[]> {
+    const { data, error } = await supabase
+      .from('fighter_season_stats')
+      .select('season')
+    if (error) return [1]
+    const seasons = [...new Set((data ?? []).map((r: { season: number }) => r.season))].sort((a, b) => a - b)
+    return seasons.length > 0 ? seasons : [1]
+  },
+
+  /** Get standings: Total (season = null) uses fighters table; Season N uses fighter_season_stats. Sorted by points desc. */
+  async getStandings(options: { season?: number | null; activeOnly?: boolean } = {}): Promise<StandingsRow[]> {
+    const { season = null, activeOnly = false } = options
+    if (season != null) {
+      const { data: seasonRows, error: seasonError } = await supabase
+        .from('fighter_season_stats')
+        .select('*')
+        .eq('season', season)
+      if (seasonError) return []
+      const statsList = (seasonRows ?? []) as FighterSeasonStats[]
+      const fighterIds = [...new Set(statsList.map((s) => s.fighter_id))]
+      if (fighterIds.length === 0) return []
+      const { data: fighters, error: fightError } = await supabase
+        .from('fighters')
+        .select('*')
+        .in('id', fighterIds)
+      if (fightError) return []
+      const fighterMap = new Map(((fighters ?? []) as Fighter[]).map((f) => [f.id, f]))
+      const rows: StandingsRow[] = statsList.map((s) => {
+        const fighter = fighterMap.get(s.fighter_id)
+        if (!fighter) return null
+        if (activeOnly && fighter.status && fighter.status !== 'active') return null
+        const points = computeOnionPoints(s)
+        return { fighter, points, rank: 0, seasonStats: s }
+      }).filter((r): r is StandingsRow => r != null)
+      rows.sort((a, b) => b.points - a.points)
+      rows.forEach((r, i) => { r.rank = i + 1 })
+      return rows
+    }
+    const { data: fighters, error } = await supabase.from('fighters').select('*').order('wins', { ascending: false })
+    if (error) return []
+    let list = (fighters ?? []) as Fighter[]
+    if (activeOnly) list = list.filter((f) => f.status === 'active' || f.status == null)
+    const rows: StandingsRow[] = list.map((f) => ({
+      fighter: f,
+      points: computeOnionPoints(f),
+      rank: 0,
+    }))
+    rows.sort((a, b) => b.points - a.points)
+    rows.forEach((r, i) => { r.rank = i + 1 })
+    return rows
+  },
+}
+
+// Season stats CRUD (for admin to edit per-season stats)
+export const seasonStatsOperations = {
+  async getBySeason(season: number): Promise<FighterSeasonStats[]> {
+    const { data, error } = await supabase
+      .from('fighter_season_stats')
+      .select('*')
+      .eq('season', season)
+    if (error) throw new Error(`Failed to fetch season stats: ${error.message}`)
+    return (data ?? []) as FighterSeasonStats[]
+  },
+  async getForFighter(fighterId: number, season: number): Promise<FighterSeasonStats | null> {
+    const { data, error } = await supabase
+      .from('fighter_season_stats')
+      .select('*')
+      .eq('fighter_id', fighterId)
+      .eq('season', season)
+      .maybeSingle()
+    if (error) throw new Error(`Failed to fetch season stats: ${error.message}`)
+    return data as FighterSeasonStats | null
+  },
+  async upsert(stats: Partial<FighterSeasonStats> & { fighter_id: number; season: number }): Promise<FighterSeasonStats> {
+    const row = {
+      fighter_id: stats.fighter_id,
+      season: stats.season,
+      wins: stats.wins ?? 0,
+      losses: stats.losses ?? 0,
+      main_event_appearances: stats.main_event_appearances ?? 0,
+      onion_championship_reigns: stats.onion_championship_reigns ?? 0,
+      onion_championship_days: stats.onion_championship_days ?? 0,
+      onion_championship_defenses: stats.onion_championship_defenses ?? 0,
+      king_of_the_onion_wins: stats.king_of_the_onion_wins ?? 0,
+      king_of_the_onion_defenses: stats.king_of_the_onion_defenses ?? 0,
+      double_championship_wins: stats.double_championship_wins ?? 0,
+      double_championship_defenses: stats.double_championship_defenses ?? 0,
+      double_championship_days: stats.double_championship_days ?? 0,
+      mito_briefcases: stats.mito_briefcases ?? 0,
+      onion_rumble_wins: stats.onion_rumble_wins ?? 0,
+      elimination_chamber_wins: stats.elimination_chamber_wins ?? 0,
+      night_of_champion_wins: stats.night_of_champion_wins ?? 0,
+      onion_mania_headlines: stats.onion_mania_headlines ?? 0,
+    }
+    const { data, error } = await supabase
+      .from('fighter_season_stats')
+      .upsert(row, { onConflict: 'fighter_id,season' })
+      .select()
+      .single()
+    if (error) throw new Error(`Failed to upsert season stats: ${error.message}`)
+    return data as FighterSeasonStats
   },
 }
 
